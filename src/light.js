@@ -1,0 +1,58 @@
+/* ------------------------------------------------------------------
+   The one-energy hits of the first sixteen, staged like the big moves
+   and a third as long: power gathers in the hand while the arena goes
+   dark, the blow lands and holds on for a moment, and then the damage
+   comes. Each keeps to its fighter's own idea (see kits.js).
+     up  gathering   hold  it has caught them   burst  the damage lands
+------------------------------------------------------------------- */
+const LIGHTS = {
+  brannoch: { at: tipTop,
+    hold: (fx, x, f, T) => { const b = low(f.home); spokes(fx, b, 'brannoch', 3, 1.5, { life: T + 0.8 }); fx.tower(b, 'brannoch', { r: 0.42, life: T + 0.18 }); fx.fury(b, 'brannoch', { r: 1.3, life: T + 0.1 }); },
+    burst: (fx, x, f) => { boom(fx, f, 'brannoch', { r: 2.0, ring: 3.6, wash: 0.5 }); fx.vol('boom', f.at(0.6), { s: 0.6, life: 0.7, hot: 1 }); fx.sparks(f.at(0.6), 22, '#ffb35a', { speed: 9 }); } },
+  isaura: { at: palms, kind: 5,
+    hold: (fx, x, f, T) => { const b = low(f.home); fx.spikes(b, 'isaura', { n: 7, r: 0.6, h: 0.8, wide: 0.10, life: T + 0.6, lean: -0.2 }); fx.tower(b, 'isaura', { kind: 5, r: 0.36, life: T + 0.18 }); fx.gather(f.at(0.55), 'isaura', { kind: 5, n: 16, r: 1.5, life: T, sec: 0.2, s: [0.03, 0.08], l: [0.4, 0.8] }); },
+    burst: (fx, x, f) => { boom(fx, f, 'isaura', { r: 1.8, kind: 5, ring: 3, wash: 0.5 }); fx.toss('glass', f.at(0.6), 16, { speed: 6, up: 4, size: 0.12, colors: ['#ff4a3a', '#ffae2e', '#3a9ae8', '#a04ad0'], life: 1.1 }); } },
+  pip: { at: palms,
+    hold: (fx, x, f, T) => { const b = low(f.home); fx.whirl(b, 'pip', { r0: 0.55, r1: 1.05, h: 2.4, life: T + 0.18, dense: 0.6 }); fx.fury(b, 'pip', { r: 1.2, life: T + 0.1 }); },
+    burst: (fx, x, f) => { boom(fx, f, 'pip', { r: 1.9, ring: 3.4, wash: 0.5 }); fx.vol('boom', f.at(0.55), { s: 0.6, life: 0.8, hot: 1 }); fx.sparks(f.at(0.6), 18, '#ffc45a', { speed: 8 }); } },
+  odile: { at: tipTop,
+    hold: (fx, x, f, T) => { const b = low(f.home), p = f.at(0.6); fx.fury(b, 'odile', { kind: 0, r: 1.2, life: T + 0.1 }); fx.crumbs(V(b.x, 0.2, b.z), 14, { up: 4 }); for (let i = 0; i < 2; i++) fx.gash(p, 'odile', { r: 1.6, wide: 0.12, roll: 0.4 + i * 1.3, side: i ? -1 : 1, wait: i * 0.09, life: 0.26 }); fx.rings(b, 'odile', { r: 3, n: 2, inw: 1, life: T + 0.1, wide: 0.3 }); },
+    burst: (fx, x, f) => { boom(fx, f, 'odile', { kind: 1, r: 1.9, ring: 3.4, wash: 0.5 }); fx.crumbs(f.at(0.6), 26, { speed: 6, up: 4 }); } },
+  maren: { at: x => () => x.me.bone('bell1') || x.me.tip()[1],
+    hold: (fx, x, f, T) => { const b = low(f.home), p = f.at(0.6); for (let i = 0; i < 3; i++) fx.halo(p, 'maren', { r0: 0.3, r1: 1.0 + 0.35 * i, life: 0.34, wait: i * 0.06, wide: 0.14, cut: 0 }); fx.spout(b, 1.7, { r: 0.7, life: T + 0.5 }); fx.rings(b, 'maren', { r: 3.4, n: 3, life: T + 0.3, wide: 0.3 }); },
+    burst: (fx, x, f) => { boom(fx, f, 'maren', { r: 1.8, ring: 4, wash: 0.5 }); fx.water(f.at(0.5), 24, { speed: 6, up: 4 }); } },
+  osric: { at: tipTop,
+    hold: (fx, x, f, T) => { const b = low(f.home); fx.tower(b, 'osric', { r: 0.55, life: T + 0.18 }); fx.whirl(b, 'osric', { r0: 1.3, r1: 0.9, h: 2.4, life: T + 0.1, spin: 2.2, dense: 0.5 }); fx.rings(b, 'osric', { r: 4, n: 2, inw: 1, life: T, wide: 0.36 }); },
+    burst: (fx, x, f) => { boom(fx, f, 'osric', { r: 2.2, ring: 4.6, wash: 0.6 }); fx.crown(low(f.home), 1.1, 1.4); fx.water(f.at(0.5), 30, { speed: 6, up: 5 }); } },
+  sionna: { at: tipTop,
+    hold: (fx, x, f, T) => { const b = low(f.home), p = f.at(0.6); [0.7, -0.6].forEach((r, i) => fx.gash(p, 'sionna', { r: 1.9, wide: 0.13, roll: r, side: i ? -1 : 1, wait: i * 0.09, life: 0.28 })); fx.spout(b, 1.6, { r: 0.7, life: T + 0.5 }); fx.rings(b, 'sionna', { r: 3.2, n: 2, inw: 1, life: T + 0.1, wide: 0.3 }); },
+    burst: (fx, x, f) => { boom(fx, f, 'sionna', { r: 1.9, ring: 3.6, wash: 0.5 }); fx.water(f.at(0.5), 24, { speed: 6, up: 4 }); } },
+  rafferty: { at: tipTop,
+    hold: (fx, x, f, T) => { const b = low(f.home), p = f.at(0.6); fx.whirl(b, 'rafferty', { r0: 1.1, r1: 0.7, h: 2.3, life: T + 0.15, spin: 2.6, dense: 0.5 }); fx.halo(p, 'rafferty', { r0: 0.4, r1: 1.2, life: 0.35, wide: 0.12, cut: 8 }); fx.star(p, 'rafferty', { r: 1.0, n: 6, life: 0.26 }); },
+    burst: (fx, x, f) => { boom(fx, f, 'rafferty', { r: 1.9, ring: 3.6, wash: 0.5 }); fx.crown(low(f.home), 0.9, 1.0); fx.water(f.at(0.5), 20, { speed: 5, up: 4 }); } },
+  yew: { at: x => () => x.me.tip(0)[1].lerp(x.me.tip(1)[1], 0.5), kind: 2,
+    hold: (fx, x, f, T) => { const p = f.at(0.62); [0.55, -0.7, 0.05].forEach((r, i) => fx.gash(p, 'yew', { r: 2.0, wide: 0.12, roll: r, side: i % 2 ? -1 : 1, wait: i * 0.07, life: 0.30, pull: 1 })); fx.fury(low(f.home), 'yew', { r: 1.0, life: T + 0.1 }); },
+    burst: (fx, x, f) => { boom(fx, f, 'yew', { r: 1.9, ring: 3.2, wash: 0.5 }); fx.leaves(f.at(0.6), 30, { speed: 7, up: 4 }); } },
+  lumi: { at: x => () => x.me.hand(1), kind: 2,
+    hold: (fx, x, f, T) => { const b = low(f.home); fx.tower(b, 'lumi', { kind: 2, r: 0.42, life: T + 0.18 }); fx.core(() => f.at(0.75), 'lumi', { kind: 2, r: 0.32, life: T + 0.1 }); fx.rise(b, 'lumi', { n: 20, r: 0.8, high: 3, speed: 5, over: T }); fx.fury(b, 'lumi', { kind: 4, r: 1.1, life: T + 0.1 }); },
+    burst: (fx, x, f) => { boom(fx, f, 'lumi', { kind: 2, r: 1.9, ring: 3.6, wash: 0.5 }); fx.leaves(f.at(0.6), 20, { speed: 5, up: 4 }); fx.embers(f.at(0.6), 24, { speed: 4, up: 3 }); } },
+  hesper: { at: x => () => x.me.hand(0), kind: 2,
+    hold: (fx, x, f, T) => { const b = low(f.home); fx.whirl(b, 'hesper', { kind: 4, r0: 0.6, r1: 1.1, h: 2.5, life: T + 0.2, dense: 0.5 }); fx.tower(b, 'hesper', { kind: 2, r: 0.32, life: T + 0.15 }); fx.rings(b, 'hesper', { r: 3.2, n: 2, life: T + 0.2, wide: 0.3 }); },
+    burst: (fx, x, f) => { boom(fx, f, 'hesper', { kind: 2, r: 1.8, ring: 3.4, wash: 0.5 }); fx.spray(f.at(0.65), 30, { f: F_.ember, c: hot('#f8d79a', 3), s: 0.035, speed: 3.4, up: 1.4, g: 1.2, drag: 1.2, life: 1.1, wob: 5 }); } },
+  reed: { at: tipTop,
+    hold: (fx, x, f, T) => { const b = low(f.home), p = f.at(0.6); [0.5, -0.5].forEach((r, i) => fx.gash(p, 'reed', { r: 1.9, wide: 0.10, roll: r, side: i ? -1 : 1, wait: i * 0.08, life: 0.28 })); fx.spikes(b, 'reed', { n: 9, r: 0.62, h: 0.9, wide: 0.06, life: T + 0.5, kind: 2, lean: 0.5 }); fx.fury(b, 'reed', { r: 1.0, life: T + 0.1 }); },
+    burst: (fx, x, f) => { boom(fx, f, 'reed', { r: 1.8, ring: 3.2, wash: 0.5 }); fx.leaves(f.at(0.6), 26, { speed: 6, up: 4 }); } },
+  kit: { at: x => () => x.me.bone('foot_r') || x.me.at(0.2),
+    hold: (fx, x, f, T) => { const b = low(f.home), p = f.at(0.6); fx.tower(b, 'kit', { r: 0.40, life: T + 0.15 }); fx.gash(p, 'kit', { r: 1.9, wide: 0.14, roll: 0.5, life: 0.3 }); for (let i = 0; i < 3; i++) fx.after(i * 0.07, () => { const a = rnd(0, TAU); fx.bolt(p, V(p.x + Math.cos(a) * 1.2, rnd(0.1, 1.8), p.z + Math.sin(a) * 0.9), { w: 0.035, life: 0.14, forks: 1 }); }); },
+    burst: (fx, x, f) => { boom(fx, f, 'kit', { r: 1.9, ring: 3.6, wash: 0.45 }); fx.sparks(f.at(0.6), 28, '#ffe27a', { speed: 10 }); } },
+  juno: { at: x => () => x.me.tip()[1],
+    hold: (fx, x, f, T) => { const b = low(f.home); fx.tower(b, 'juno', { r: 0.40, life: T + 0.15 }); fx.bolt(V(b.x + 0.4, 9, b.z), V(b.x, 0.3, b.z), { w: 0.10, life: 0.24, rough: 0.16, forks: 3 }); fx.rings(b, 'juno', { r: 3.4, n: 2, life: T + 0.2, wide: 0.3 }); },
+    burst: (fx, x, f) => { boom(fx, f, 'juno', { r: 1.8, ring: 3.4, wash: 0.45 }); fx.sparks(f.at(0.6), 22, '#ffe27a', { speed: 9 }); } },
+  dray: { at: x => () => x.me.hand(0),
+    hold: (fx, x, f, T) => { const b = low(f.home), p = f.at(0.6); fx.tower(b, 'dray', { r: 0.55, life: T + 0.15 }); fx.fury(b, 'dray', { r: 1.4, life: T + 0.1 }); fx.rings(b, 'dray', { r: 4, n: 2, inw: 1, life: T, wide: 0.34 }); for (let i = 0; i < 2; i++) fx.after(i * 0.09, () => { const a = rnd(0, TAU); fx.bolt(p, V(p.x + Math.cos(a) * 1.4, rnd(0.1, 1.9), p.z + Math.sin(a)), { w: 0.04, life: 0.15, forks: 1 }); }); },
+    burst: (fx, x, f) => { boom(fx, f, 'dray', { r: 2.2, ring: 4.4, wash: 0.5 }); fx.quake(low(f.home), 1.0, '#ffcf33'); fx.sparks(f.at(0.6), 28, '#ffe27a', { speed: 10, up: 3 }); } },
+  tara: { at: x => () => x.me.tip()[1],
+    hold: (fx, x, f, T) => { const b = low(f.home), p = f.at(0.6); fx.rails(ringOf(b, 0.95, 12), { life: T + 0.5, lay: 0.14, closed: true, gauge: 0.15 }); fx.tower(b, 'tara', { kind: 3, r: 0.38, life: T + 0.15 }); fx.gash(p, 'tara', { r: 1.8, wide: 0.12, roll: -0.5, life: 0.3 }); },
+    burst: (fx, x, f) => { boom(fx, f, 'tara', { kind: 3, r: 1.9, ring: 3.6, wash: 0.45 }); fx.sparks(f.at(0.6), 26, '#ffe27a', { speed: 9 }); } },
+};
+for (const id in LIGHTS) { const L = LIGHTS[id], m = MOVES[id].quick, o = L.kind === undefined ? {} : { kind: L.kind }; m.hold = L.hold; m.burst = (fx, x, f, d, i) => { L.burst(fx, x, f, d, i); fx.shine(low(f.home), id, { k: 9, life: 0.4 }); }; m.up = (fx, x) => fx.brew(x, id, L.at(x), { r: 0.15, far: 1.4, light: 6, floor: 0, ...o }); }
