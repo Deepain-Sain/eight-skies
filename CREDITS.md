@@ -20,6 +20,11 @@ Tamsin, Orin, the Gaoler, Tavi, Caspar, Hedda, Samay, Kiran, Noor, Rook, Lode, L
 ## Software
 
 - [three.js](https://threejs.org) r160, © 2010–2023 three.js authors. MIT licence, see `docs/lib/three-LICENSE.txt`.
+- [noble-secp256k1](https://github.com/paulmillr/noble-secp256k1) 3.3.0, © 2019 Paul Miller. It signs the messages between friends. MIT licence, see the top of `src/sign.js`.
+
+## Relays
+
+Friends meet at public relays run by other people. Thank you to everybody behind relay.primal.net, nos.lol, relay.snort.social, nostr.mom, offchain.pub, nostr.bitcoiner.social and yabu.me, and to HiveMQ, EMQX and Eclipse Mosquitto for their public brokers.
 
 ## Typefaces
 

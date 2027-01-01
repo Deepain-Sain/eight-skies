@@ -12,9 +12,9 @@ Nothing to install, no account. It works on a computer and on a phone, in any br
 
 1. **The rivals show their plan.** Labels at the top say who does what, and to whom.
 2. **You pick one move for each of your three fighters.** They share 6 energy, and the damage is written on every card.
-3. **The moves play one at a time,** yours first. Tap as the ring closes, and your hits get stronger and theirs softer.
+3. **The moves play one at a time,** yours first, each with the time it needs to be seen.
 
-No two of the forty-two stand, arrive, strike, win or fall in the same way. One comes down on a crescent moon, one has a door for everything, one marches in on his own drums. When three of them strike together at high noon, it is made of whatever those three can do.
+No two of the forty-two stand, arrive, strike, win or fall in the same way. One comes down on a crescent moon, one is let in by a giant key, one slides in on five lines of music. When three of them strike together at high noon, it is made of whatever those three can do.
 
 Each world beats the next two on the wheel: Kiln, Dusk, Grove, Stone, Storm, Gale, Tide, Prism. The move somebody used last turn is only half as strong, so it pays to mix them. When the sun is full, one fighter can end things with a finisher.
 
@@ -25,12 +25,23 @@ Each world beats the next two on the wheel: Kiln, Dusk, Grove, Stone, Storm, Gal
 
 ## What there is to do
 
+- **Play with friends:** up to three together against the computer, or up to six against each other. One of you starts a party and sends the link or the code. The others can be anywhere in the world.
 - **Story:** 68 fights in 17 chapters, by day, by night, and in a glasshouse in the snow. They bring what your fighters need to get stronger and to learn a second move.
 - **Single fights:** 18 rounds, and an endless climb after them.
 - **Agents:** where everybody comes from, what they are good and bad at, and every move to watch.
 - **Tutorial:** one short fight with a coach. Start there.
 
-Under Settings, bright flashes can be softened, the camera kept steady and the effects made lighter. Your progress is kept in your own browser, and the game sends nothing anywhere.
+Under Settings, bright flashes can be softened, the camera kept steady and the effects made lighter. Your progress is kept in your own browser. The game sends nothing anywhere, unless you play with friends.
+
+## Playing with friends, and what travels
+
+The game has no server of its own. A party meets at public relays that volunteers run for everybody ([Nostr](https://nostr.com), and as a second choice public MQTT brokers). Every message goes through several of them at once, so it does not matter if one of them is away.
+
+What travels is small: the names you give yourselves, the fighters, and what was picked in every turn. It is locked with a key made from the code of the party (AES-GCM), so only those who have the code can read it. Every browser works out the same fight by itself from these picks. Nobody has to be reachable from outside, so it also works in schools, hotels and mobile networks, as long as the relays are not blocked there.
+
+Whoever has started the party keeps the list. If a page is closed or the connection is gone, the computer plays on for that person until they are back with the same link.
+
+Relays come and go. The list stands at the top of `src/wire.js`.
 
 ## Run it on your own computer
 
@@ -53,6 +64,10 @@ npm test         # checks the page and the rules
 | `src/data.js` | Fighters, moves and rounds. Everything about balance is here |
 | `src/logic.js` | The battle itself, without drawing or sound, so it can also be run on its own |
 | `src/tale.js` | The story: chapters, fights and what is said |
+| `src/entrances.js`, `src/entrances_b.js` | How everybody arrives, one small scene each |
+| `src/real.js` | What they arrive with: clay, brass, stone, wood, cloth, leaves and glass |
+| `src/party.js` | A party: who is there, who plays whom, and the notes of a fight. No screens in it |
+| `src/wire.js` | The lines to the relays, and the lock on every message |
 | `docs/` | The website, exactly as it is online |
 | `docs/a/` | Models, motions and pictures, ready to use |
 | `tools/` | Build, tests, and `skill.cjs` and `tale.cjs`, which play hundreds of fights to check the balance |
