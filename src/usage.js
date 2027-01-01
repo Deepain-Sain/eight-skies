@@ -19,7 +19,7 @@ Object.assign(Actor.prototype, {
   },
   /* ready to let go: the top of the move's own wind-up, held and breathing */
   stance(o, dt) {
-    const k = o.mv && o.mv.form ? clipOf(this, o) : o.key, c = this.asset.clips[k]; this.holdT = this.holdOn === k ? this.holdT + dt : 0; this.holdOn = k; const t = this.holdT; if (k === 'guard') { this.loop('idle', 0.7, 0.2); return; } if (k === 'sky' || !c) { this.gather(t + 0.3, 1.0); this.tenseGoal = 0.3; return; }
+    const k = o.mv && o.mv.form ? clipOf(this, o) : o.key, c = this.asset.clips[k]; this.holdT = this.holdOn === k ? this.holdT + dt : 0; this.holdOn = k; const t = this.holdT; if (k === 'guard') { this.loop(this.anim.has('guard') ? 'guard' : 'idle', 0.7, 0.24); return; } if (k === 'sky' || !c) { this.gather(t + 0.3, 1.0); this.tenseGoal = 0.3; return; }
     const a = c.a || 0, h = c.h ? c.h[0] : 0.4, p = STANCE[this.id + '.' + k] || (a > 0.12 ? a * 0.88 : h * 0.45); this.anim.play(k, p * easeOut(clamp(t / 0.34)) + 0.014 * Math.sin(t * 1.9), 0.2); this.tenseGoal = 0.1;
   },
   /* power in the weapon: it fills when a move is picked, blazes as it is let go, and stays warm while a boost lasts */

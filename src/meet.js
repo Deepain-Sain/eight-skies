@@ -41,8 +41,8 @@ const Dress = {
 { const was = Actor.prototype.loop; Actor.prototype.loop = function (n, s, f) { return was.call(this, this.casual && n === 'idle' && this.anim.has('day') ? 'day' : n, s, f); }; }
 { const was = Actor.prototype.drop; Actor.prototype.drop = function () { if (this.dress) Dress.drop(this); was.call(this); }; }
 /* a fight opens: the rivals first, then your own */
-{ const was = View.prototype.openIntro; View.prototype.openIntro = function () { was.call(this); this.actors.forEach(a => { if (a) Dress.go(a, { wait: a.side ? 0.28 : 1.72, T: 1.05, most: 0.3 }); }); }; }
-{ const was = View.prototype.endIntro; View.prototype.endIntro = function () { if (this.intro) this.actors.forEach(a => { if (a && a.dress && a.dress.t < a.dress.T) Dress.set(a, false); }); was.call(this); }; }
+{ const was = View.prototype.openIntro; View.prototype.openIntro = function () { was.call(this); this.actors.forEach(a => { if (a) Dress.go(a, { wait: a.entry ? a.entry.T - a.entry.t - 0.12 : a.side ? 0.28 : INTRO.cut + 0.2, T: 0.95, most: 0.3 }); }); }; }
+{ const was = View.prototype.endIntro; View.prototype.endIntro = function (done) { if (this.intro && !done) this.actors.forEach(a => { if (a && a.dress && a.dress.t < a.dress.T) Dress.set(a, false); }); was.call(this, done); }; }
 
 /* ---- the arrival ---- */
 const REEL = { // seconds of their film: where it is joined, when the name is shown and when it ends; and what is said meanwhile
@@ -88,7 +88,7 @@ Object.assign(Game.prototype, {
 { const was = Game.prototype.key; Game.prototype.key = function (e) { if (this.screen !== 'reel') return was.call(this, e); const k = e.key.toLowerCase(); if (k === 'escape') { e.preventDefault(); this.reelEnd(); } else if (k === ' ' || k === 'enter' || k === 'arrowright') { if (e.target.closest && e.target.closest('button')) return; e.preventDefault(); this.reelNext(); } }; }
 { const was = View.prototype.playFilm; View.prototype.playFilm = function (c) { if (!c.reel) was.call(this, c); }; }
 /* on the start screen their armour goes on once they have arrived */
-{ const was = Game.prototype.arrive; Game.prototype.arrive = function (i, first) { const a = this.view.actors[i]; was.call(this, i, first); if (Dress.can(a)) { a.pose = null; Dress.go(a, { wait: first ? 1.4 : 0.9, T: 1.7 }); } }; }
+{ const was = Game.prototype.arrive; Game.prototype.arrive = function (i, first) { const a = this.view.actors[i]; was.call(this, i, first); if (a && Dress.can(a)) { const E = a.entry; a.pose = null; if (E) E.then = null; /* first they arrive, then they change */ Dress.go(a, { wait: E ? E.T - E.t + 0.35 : first ? 1.4 : 0.9, T: 1.7 }); } }; }
 /* under Agents: change clothes, and see the arrival again */
 { const was = Game.prototype.drawAgent; Game.prototype.drawAgent = function () {
   was.call(this); const id = this.agent, a = this.view.actors[0], here = !!(a && a.id === id), two = CLOTHES.includes(id), day = !!(here && (a.dress ? a.dress.to === 'day' : a.casual)), E = document.createElement('div'); E.className = 'own'; E.innerHTML = `<button id="agReel">Watch the arrival</button>${two ? `<button id="agWear" aria-pressed="${day}">${day ? 'Put the armour on' : 'Everyday clothes'}</button>` : ''}`; $('agHead').appendChild(E);

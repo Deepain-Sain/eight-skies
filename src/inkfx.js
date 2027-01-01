@@ -282,7 +282,7 @@ const Inked = (() => {
           c *= 1. - dim * (1. - .5 * hh); c = mix(c, vec3(.55, .86, .90), (1. - smoothstep(-.02, .10, hh + (d - .5) * .10)) * .55); float gone = al * 1.45 - .15 - sp * .62 - b * .30, cv = smoothstep(-.02, .06, hh + (d - .5) * .06) * smoothstep(0., .05, u.x) * smoothstep(1., .95, u.x) * aa(0., gone); if (cv < .02) discard; c = mix(c, vec3(.95, 1.05, 1.04), (1. - smoothstep(0., .10, gone)) * step(al, .995)); over(c, cv); }`, this.u, { depthWrite: true }), 1);
     }
     /* curl: 0 a swell, 1 breaking */
-    set(p, H, W, curl, t, { al = 1, dim = 0, foam = 0.5 } = {}) { this.o.position.set(...arr(p)); const c = cl(curl, 0, 1.15); for (let i = 0; i < 12; i++) this.P[i].set(SWELL[i][0] + (CURL[i][0] - SWELL[i][0]) * c, SWELL[i][1] + (CURL[i][1] - SWELL[i][1]) * c); const u = this.u; u.t.value = t; u.H.value = H; u.W.value = W; u.al.value = al; u.dim.value = dim; u.foam.value = foam; u.curl.value = c; this.o.visible = al > 0.01 && H > 0.02; }
+    set(p, H, W, curl, t, { al = 1, dim = 0, foam = 0.5, ry = 0 } = {}) { this.o.position.set(...arr(p)); this.o.rotation.y = ry; const c = cl(curl, 0, 1.15); for (let i = 0; i < 12; i++) this.P[i].set(SWELL[i][0] + (CURL[i][0] - SWELL[i][0]) * c, SWELL[i][1] + (CURL[i][1] - SWELL[i][1]) * c); const u = this.u; u.t.value = t; u.H.value = H; u.W.value = W; u.al.value = al; u.dim.value = dim; u.foam.value = foam; u.curl.value = c; this.o.visible = al > 0.01 && H > 0.02; }
   }
 
   /* ---- a box of pieces ---- */

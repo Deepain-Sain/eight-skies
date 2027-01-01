@@ -21,8 +21,8 @@ class Works {
   get left() { return this.now.length + this.later.length + this.jobs.length; }
   /* the picture's own last steps, and the light taken from the sky, are never left out */
   mine(s) { const t = this.st; return !!s && (s === t.scene || s === t.fine || s === t.mist || s === t.bent); }
-  sign(m, o, g) {
-    const A = g && g.attributes || {}, t = [m.type, m.side, m.transparent, m.blending, m.fog, !!o.isInstancedMesh, !!o.isSkinnedMesh, !!o.receiveShadow, !!(m.vertexColors && A.color), !!(o.morphTargetInfluences && o.morphTargetInfluences.length)]; if (m.isShaderMaterial) return t.join() + m.vertexShader + m.fragmentShader;
+  sign(m, o, g, scene, side) { // the arena has lights, the layers over it have none: that makes two different programs
+    const A = g && g.attributes || {}, t = [!scene || scene === this.st.scene, m.type, side === undefined ? m.side : side, m.transparent, m.blending, m.fog, !!o.isInstancedMesh, !!o.isSkinnedMesh, !!(m.vertexColors && A.color), !!(o.morphTargetInfluences && o.morphTargetInfluences.length)]; if (m.isShaderMaterial) return t.join() + m.vertexShader + m.fragmentShader;
     return t.concat([m.flatShading, !!m.map, !!m.normalMap, !!m.roughnessMap, !!m.metalnessMap, !!m.emissiveMap, !!m.alphaMap, m.alphaTest > 0, !!m.envMap, !!o.instanceColor, !!(m.normalMap && A.tangent), m.defines ? Object.keys(m.defines).join('+') : '', m.customProgramCacheKey()]).join();
   }
   /* did the machine manage to build it? (three's own wrapper round a program) */
@@ -34,7 +34,7 @@ class Works {
   }
   fit(obj, scene, mat = obj.material, geo = obj.geometry) {
     const p = this.r.properties.get(mat).currentProgram; if (p) { if (!p.isReady()) return false; if (this.sound(p)) return true; return this.plain(obj, mat); }
-    const k = this.sign(mat, obj, geo); if (this.bad.has(k)) return this.plain(obj, mat); if (this.known.has(k)) return true; this.ask(k, mat, obj, scene, true); return false;
+    const k = this.sign(mat, obj, geo, scene); if (this.bad.has(k)) return this.plain(obj, mat); if (this.known.has(k)) return true; this.ask(k, mat, obj, scene, true); return false;
   }
   /* the stand-in: an ordinary surface without any code of ours. It is built like everything else, so it shows a moment later */
   plain(obj, mat) { const f = mat.userData.spare; if (f && obj.material === mat) { const m = obj.material = f(obj); m.userData.stood = true; } return false; }
@@ -42,12 +42,12 @@ class Works {
     if (ahead) { const q = { k, mat, obj, scene }; let had = this.asked.has(k); this.asked.add(k); for (const L of [this.now, this.later, this.slow]) { const i = L.findIndex(x => x.k === k); if (i >= 0) { L.splice(i, 1); had = false; break; } } if (!had) this.now.unshift(q); return; }
     if (this.asked.has(k)) { if (first) for (const L of [this.later, this.slow]) { const i = L.findIndex(q => q.k === k); if (i >= 0) this.now.push(L.splice(i, 1)[0]); } return; } this.asked.add(k); (first ? this.now : slow ? this.slow : this.later).push({ k, mat, obj, scene });
   }
-  want(o, scene, slow) { if (this.open) return; const k = this.sign(o.material, o, o.geometry); if (!this.known.has(k)) this.ask(k, o.material, o, scene, false, slow); }
-  ready(o, scene, ahead) { if (this.open) return true; const k = this.sign(o.material, o, o.geometry); if (this.known.has(k)) return true; this.ask(k, o.material, o, scene, true, false, ahead); return false; }
+  want(o, scene, slow) { if (this.open) return; const k = this.sign(o.material, o, o.geometry, scene); if (!this.known.has(k)) this.ask(k, o.material, o, scene, false, slow); }
+  ready(o, scene, ahead) { if (this.open) return true; const k = this.sign(o.material, o, o.geometry, scene); if (this.known.has(k)) return true; this.ask(k, o.material, o, scene, true, false, ahead); return false; }
   turn() {
-    this.whole.clear(); if (this.open || this.st.lost) return; const r = this.r, st = this.st, far = r.extensions.has('KHR_parallel_shader_compile'); this.jobs = this.jobs.filter(J => { if (++J.n < 3600 && !(this.done(J.mat) && (far || J.n > 3))) return true; const P = r.properties.get(J.mat).programs; if (P) { if ([...P.values()].some(p => !this.sound(p))) this.bad.add(J.k); else for (const p of P.values()) { try { p.getUniforms(); p.getAttributes(); } catch (e) { /* asked again when it is drawn */ } } } this.known.add(J.k); this.count++; Diag.news.push('done ' + J.name); const d = performance.now() - J.at; if (d > 500) Diag.say(`built ${J.name}`, d); return false; });
+    this.whole.clear(); if (this.open || this.st.lost) return; const r = this.r, st = this.st, far = r.extensions.has('KHR_parallel_shader_compile'); this.jobs = this.jobs.filter(J => { if (++J.n < 3600 && !(this.done(J.mat) && (far || J.n > 3))) return true; const P = r.properties.get(J.mat).programs; if (P) { if ([...P.values()].some(p => !this.sound(p))) this.bad.add(J.k); else for (const p of P.values()) { try { p.getUniforms(); p.getAttributes(); } catch (e) { /* asked again when it is drawn */ } } } this.known.add(J.k); if (J.two) J.two.forEach(k => this.known.add(k)); this.count++; Diag.news.push('done ' + J.name); const d = performance.now() - J.at; if (d > 500) Diag.say(`built ${J.name}`, d); return false; });
     while (this.jobs.length < (far ? 2 : 1)) {
-      const q = this.now.shift() || this.later.shift() || this.slow.shift(); if (!q) return; const J = { k: q.k, mat: q.mat, n: 0, at: performance.now(), name: `${q.mat.name || q.obj.name || q.mat.type} ${(q.mat.fragmentShader || '').length}/${(q.mat.vertexShader || '').length}` }, was = r.getRenderTarget(), P = st.post; this.jobs.push(J); Diag.news.push('begun ' + J.name);
+      const q = this.now.shift() || this.later.shift() || this.slow.shift(); if (!q) return; const M_ = q.mat, J = { k: q.k, mat: q.mat, two: M_.transparent && M_.side === THREE.DoubleSide && !M_.forceSinglePass ? [0, 1].map(k => this.sign(M_, q.obj, q.obj.geometry, q.scene, k)) : null, /* drawn twice, the back first: both are built in one go */ n: 0, at: performance.now(), name: `${q.mat.name || q.obj.name || q.mat.type} ${(q.mat.fragmentShader || '').length}/${(q.mat.vertexShader || '').length}` }, was = r.getRenderTarget(), P = st.post; this.jobs.push(J); Diag.news.push('begun ' + J.name);
       try { r.setRenderTarget(st.quality.post && P && q.mat !== P.show ? P.main : null); r.compile(q.obj, st.cam, q.scene); } catch (e) { J.n = 3600; /* it is built when it is drawn, then */ } r.setRenderTarget(was); { const d = performance.now() - J.at; if (d > 60) Diag.say('handed over ' + J.name, d); }
     }
   }

@@ -28,7 +28,7 @@ const Score = {
   step(S, dt) {
     const a = S.act, live = a.u.act === a && !S.loose; if (!live) S.loose = 1; S.T = live ? (a.phase === 'strike' ? S.W + a.t : a.phase === 'recover' ? S.W + a.strike + a.t : a.t) : S.T + dt; const f = S.view.foeOf(a); if (f && S.T < S.W + S.H + 0.02) S.foe = f;
     S.tw = clamp(S.T / S.W); S.ts = S.T - S.W; S.th = S.ts - S.H; S.tb = S.th - S.hold; if (S.T > S.end || (S.view.cine && S.view.cine.u !== a.u) || (S.loose && S.ts < 0)) { if (S.job) S.job.dur = 1e-9; S.k.o.visible = false; return; }
-    Score.set(S); S.k.begin(S.T + 1); S.sc.draw(S, S.k, S.say); if (S.act.mv.rank >= 5 && S.say && S.key !== 'gather') gilded_(S, S.say); S.k.end();
+    Score.set(S); S.k.begin(S.T + 1); S.sc.draw(S, S.k, S.say); if (S.key !== 'gather' && S.say) wayDraw_(S, dt); if (S.act.mv.rank >= 5 && S.say && S.key !== 'gather') gilded_(S, S.say); S.k.end();
   },
   /* where the box stands: at home, at the target, or where the blow is struck from */
   set(S) {
@@ -81,7 +81,7 @@ const wayOf = L => s => { const q = clamp(s) * (L.length - 1), i = Math.min(L.le
         const u = clamp((th - 8 * dt) / 0.16); r.position.copy(at(CUTS[7])).lerp(L, easeOut(u)); a.lift = CUTS[7][1] * (1 - easeOut(u)); a.anim.play('strong', fr(46) + Math.max(0, th - 8 * dt) * 0.6, 0.05); return;
       }
       /* and home again, round the one who was hit */
-      const u = clamp((act.t - 0.02) / (act.recover - 0.02)), e = mid(clamp(u / 0.92)), s = a.home.x > foe.home.x + 0.1 ? 1 : a.home.x < foe.home.x - 0.1 ? -1 : (a.side ? 1 : -1), side = V(c, 0, -n).multiplyScalar(s * 1.35 * Math.sin(Math.PI * clamp(e * 1.1))); if (u > 0.9) a.loop('idle', 1, 0.24); else a.anim.play('back', a.backAt(u / 0.9), 0.14); r.position.copy(at(LANDS)).lerp(a.home, e).add(side); a.lift = 0.34 * Math.sin(e * Math.PI); if (u > 0.9 && !a.landed) { a.landed = 1; a.view.fx.dust(a.home, 4); }
+      homeward_(a, act, at(LANDS), foe);
     },
     draw(S, k) {
       const { me, tw, ts, th, tb, H, hold, T: t } = S, u = me.I.u, C = V(0, 1.10, 0), dt = hold / 8.4, chest = k.pt(me, 'spine_03'), Q = k.rot(me, 'spine_03'), foot = k.pt(me, 'pelvis'); u.uTip.value = 0.85; u.uHotB.value = th > 8 * dt ? 0.34 * (1 - q(th, 8 * dt, 8 * dt + 0.35)) : 0.34 * q(ts, H * 0.40, H * 0.62); u.uHotW.value = th > 8 * dt ? 0.6 * (1 - q(th, 8 * dt, 8 * dt + 0.5)) : ts > 0 ? 0.6 : 0.6 * q(tw, 0.3, 1);
