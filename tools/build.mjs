@@ -8,14 +8,15 @@ const ABOUT = 'A 3v3 battle game for the browser. Forty-two fighters from eight 
 
 // all scripts share one scope, so the order counts
 const PARTS = [
-  'diag', 'data', 'growth', 'tale', 'glyphs', 'logic', 'rig3d', 'night', 'works', 'stage', 'fx',
-  'drawn', 'four', 'night4', 'glass5', 'inkfx', 'ink2', 'night_ink', 'glass_ink',
-  'moves', 'matter', 'craft', 'brush', 'realm', 'power', 'audio', 'director', 'body', 'view', 'extras',
-  'newcomers', 'kits', 'film', 'usage', 'light', 'arrivals', 'worlds', 'visitors', 'quartet', 'nightfolk', 'glassfolk',
-  'places', 'places_night', 'places_glass', 'phrases',
-  'acts_kiln', 'acts_dusk', 'acts_grove', 'acts_stone', 'acts_storm', 'acts_gale', 'acts_tide', 'acts_prism', 'acts_night', 'acts_glass', 'acts',
-  'homes', 'skyfilms', 'night_films', 'glass_films', 'finish', 'sounds2', 'lore', 'ui', 'timing', 'progress', 'agents',
-  'lore2', 'night_book', 'glass_book', 'lesson', 'front', 'meet', 'arrive', 'story', 'raise', 'start',
+  'diag', 'data', 'growth', 'tale', 'glyphs', 'logic', 'rig3d', 'poser', 'bodies', 'motion', 'night', 'works',
+  'stage', 'fx', 'drawn', 'four', 'night4', 'glass5', 'inkfx', 'ink2', 'night_ink', 'glass_ink', 'novel', 'moves',
+  'matter', 'craft', 'brush', 'open', 'realm', 'power', 'audio', 'director', 'body', 'view', 'extras', 'newcomers',
+  'kits', 'film', 'usage', 'light', 'arrivals', 'worlds', 'visitors', 'quartet', 'nightfolk', 'glassfolk', 'places',
+  'places_night', 'places_glass', 'phrases', 'own', 'own_a', 'own_b', 'own_c', 'ways', 'guards', 'acts_kiln',
+  'acts_dusk', 'acts_grove', 'acts_stone', 'acts_storm', 'acts_gale', 'acts_tide', 'acts_prism', 'acts_night',
+  'acts_glass', 'acts', 'homes', 'skyfilms', 'night_films', 'glass_films', 'finish', 'reels', 'reels_a', 'reels_b',
+  'proems', 'proems_b', 'eyes', 'entry', 'trio', 'stock', 'sounds2', 'lore', 'ui', 'titles', 'timing', 'progress',
+  'agents', 'lore2', 'night_book', 'glass_book', 'lesson', 'front', 'meet', 'arrive', 'story', 'raise', 'start',
 ];
 
 const at = f => new URL('../' + f, import.meta.url), read = f => fs.readFileSync(at(f), 'utf8');
