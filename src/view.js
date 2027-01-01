@@ -81,7 +81,7 @@ class Actor { // one fighter on the dial
       this.fall += dt; { const L = this.anim.len('ko'); this.anim.play('ko', Math.min(L, L > 3 ? 1.5 + this.fall * 2.2 : this.fall * 1.35), 0.12); } face = { pain: 1, blink: this.fall > 0.8 ? 0.8 : 0 }; const f = clamp((this.fall - 1.02) / 0.62); this.uni.uFade.value = f * 1.08; if (f > 0 && !this.broke) { this.broke = 1; this.view.breakUp(this); } if (f > 0 && f < 1) this.view.scatter(this, dt); r.visible = this.fall < 1.68 && !this.gone && !this.away; this.blob.visible = r.visible; this.blob.material.opacity = 0.5 * (1 - f);
     } else if (this.entry) { yaw = this.entering(dt, yaw); face = { smile: 0.2 }; look = null; } /* on the way in (entry.js) */
     else if (this.mood === 'win') { if (this.anim.has('win')) { const L = this.anim.len('win'); if (L < 2.6) this.loop('win', 1, 0.3); else this.once('win', 1, 0.3); } face = { smile: 0.9 }; look = st.cam.position; }
-    else if (this.mood && this.pose) { const q = this.pose, L = this.anim.len(q.name) || 0.1; q.t += dt; if (q.t >= L) this.pose = null; else this.anim.play(q.name, q.t, 0.22); look = st.cam.position; face = q.name === 'win' ? { smile: 0.8 } : { angry: 0.5 }; } // a flourish on the start screen and under Agents
+    else if (this.mood && this.pose) { const q = this.pose, L = this.anim.len(q.name) || 0.1; q.t += dt; if (q.t >= L) { this.pose = null; this.loop('idle', 1, 0.34); } else if (q.t < 0) this.loop('idle', 1, 0.34); else this.anim.play(q.name, q.t, q.fade || 0.22); look = st.cam.position; face = q.name === 'win' ? { smile: 0.8 } : { angry: 0.5 }; } // a flourish on the start screen and under Agents
     else if (this.mood) { this.wait(dt, 0.9); look = this.habitOn ? null : st.cam.position; face = { smile: ['pip', 'lumi', 'kit', 'saffi', 'bryony', 'ione', 'tabor', 'jasper'].includes(this.id) ? 0.35 : 0.1 }; }
     else if (noon >= 0) { const f = this.view.of(cine.target); face = { angry: 1, shout: cine.t > 0.6 && cine.t < 1.8 ? 0.35 + 0.5 * Math.abs(Math.sin(t * 11 + noon)) : cine.t > NOONCUT.beat[noon] - 0.2 ? 0.8 : 0 }; yaw = this.together(cine, noon, f); look = f.at(0.85); }
     else if (cine && cine.u === u && cine.film && cine.film.pose && (!cine.me || cine.me === this)) { cine.film.pose(this, cine, dt); face = this.cface || {}; yaw = this.fy; }
@@ -131,7 +131,7 @@ class Actor { // one fighter on the dial
   }
 }
 
-const INTRO = { cut: 2.45, end: 4.90, gap: 0.30 }; /* the rivals come in, then your three */
+const INTRO = { cut: 2.75, end: 5.50, gap: 0.20, quick: 0.74 }; /* the rivals come in, then your three */
 class View {
   constructor(stage, hud, sheet) {
     this.stage = stage; this.hud = hud; this.fx = new FX(stage, sheet); this.dir = new Director(this); this.actors = []; this.extras = []; this.rams = [null, null]; this.cine = null; this.stop = 0; this.slow = 0; this.wind = V(0.4, 0, 0.2);
@@ -143,7 +143,7 @@ class View {
   bind(battle) { this.clear(); this.b = battle; battle.units.forEach(u => { const a = new Actor(this, u.id, u.side, u.slot); a.u = u; this.actors.push(a); }); }
   of(u) { return this.actors.find(a => a && a.u === u); }
   focusOf(a) { if (!this.b) return null; const foes = this.b.live(1 - a.side); if (!foes.length) return null; if (a.side === 0 && this.hud.goal && !this.hud.goal.ko) return this.of(this.hud.goal); return this.of(foes[a.slot % foes.length]); }
-  swap(i, id) { const old = this.actors[i], a = this.put(id, i); if (old) old.drop(); this.actors[i] = a; if (!a.enter({ far: 2.4, turn: (a.home.x > 0.3 ? -1 : 1) * 0.8, loud: 2 })) a.hop = 1; return a; }
+  swap(i, id) { const old = this.actors[i], a = this.put(id, i); if (old) old.drop(); this.actors[i] = a; if (!a.enter({ far: 2.4, turn: (a.home.x > 0.3 ? -1 : 1) * 0.8, quick: 0.86, loud: 2 })) a.hop = 1; return a; }
   sec(t) { return t / Math.max(0.2, (RULES.pace.move || 1) * (this.hud.b === this.b ? Save.d.speed || 1 : 1)); } // story time in seconds of the player's clock
   ctx(u, a) { const me = this.of(u), team = this.b.live(u.side).map(x => this.of(x)), foe = this.foeOf(a), other = a.other && this.of(a.other); return { me, foe, other, foes: a.mv.target === 'all' ? this.b.foes(u).map(x => this.of(x)) : foe ? (other ? [foe, other] : [foe]) : [], team, act: a, view: this, H: a.mv.hits || [0.05], spin: a.mv.spin, T: a.wind || a.wait, D: (a.mv.hits || [0.05])[0], F: u.side ? 1 : -1 }; }
   skyCtx(c) { const me = this.of(c.u), foes = this.b.foes(c.u).map(x => this.of(x).home), one = c.mv.target === 'one' && c.target ? this.of(c.target).home : null, all = foes.length ? foes : [HOME(1 - c.u.side)(1)], centre = one ? one.clone() : all.reduce((s, p) => s.add(p), V(0, 0, 0)).multiplyScalar(1 / all.length), F = c.u.side ? 1 : -1; return { me, main: one || all[0], all, foes: this.b.foes(c.u).map(x => this.of(x)), view: this, size: c.size, centre, from: me.home, T: 0.75, F, z: d => centre.z - F * d }; }
@@ -152,8 +152,6 @@ class View {
     const fx = this.fx, hud = this.hud, st = this.stage;
     if (e === 'pick' && d.o.u.side) { const a = this.of(d.o.u); if (a.body.on) a.body.whip.v.x += 1.6; } // the rivals make their plan all at once, and quietly
     if (e === 'plan') Sound.fx('deploy', 0.45);
-    if (e === 'tap') this.tapped(d);
-    if (e === 'spared') hud.pop(this.of(d.u), '+' + Math.round(d.v), 'heal small');
     if (e === 'stand') { const a = this.of(d.u); this.fx.after(0.7, () => { hud.pop(a, 'Last stand', 'up'); fx.halo(V(a.home.x, 0.06, a.home.z), d.u.id, { r0: 0.5, r1: 1.9, dir: UP, life: 0.7, wide: 0.12, cut: 6 }); Sound.fx('ready', 0.7); }); }
     if (e === 'pick' && !d.o.u.side) { const u = d.o.u, a = this.of(u); if (d.old !== d.o) { fx.halo(V(a.home.x, 0.05, a.home.z), u.id, { r0: 0.4, r1: 1.25, dir: UP, life: 0.36, wide: 0.14, cut: 4 }); if (d.o.key !== 'guard') { const p = a.tips.length ? a.tip()[1] : a.hand(0); fx.star(p, u.id, { r: 0.24, n: 6, life: 0.2, pull: 0.2 }); } if (a.body.on) a.body.whip.v.x += 2.2; if (u.side || this.b.sides[0].auto) { if (d.o.key === 'guard') Sound.fx('deploy', 0.9); else Sound.equip(u.world, d.o.key); } } }
     if (e === 'charge') { const x = this.ctx(d.u, d.act), T = d.act.wait, me = x.me; Sound.fx('warn'); Sound.power(d.u.world, T, 0.8); hud.wipe(); hud.call(d.u, { ...d.act, gather: true }); const P = POWER[d.u.id].strong; if (P) P(fx, { ...x, T }); fx.floor(low(me.home), { c: HUE[d.u.world][0], k: 1.3, from: 1.0, to: 1.35, life: T + 0.4, kind: SEAL[d.u.world], hold: 0.9, spin: 0.3 }); if (this.dir.cine) { this.scene = { t: 0, end: T - 0.32 }; this.dir.play([{ at: 0, cam: () => CAM.rise(x, me.home.x > 0.5 ? 1 : -1, { tall: 3.0, yaw: 0.5, turn: 0.35 }) }], T, [me]); } }
@@ -215,7 +213,7 @@ class View {
   /* before the first move: the rivals, then your team, then the wide view */
   openIntro() {
     const X = { foes: this.actors.filter(a => a.side), team: this.actors.filter(a => !a.side) }; this.intro = { t: 0, beat: 0 };
-    X.foes.concat(X.team).forEach(a => { const L = a.side ? X.foes : X.team, i = L.indexOf(a); a.enter({ far: 2.5, turn: (a.home.x * (a.side ? -1 : 1) > 0.3 ? -0.5 : a.home.x * (a.side ? -1 : 1) < -0.3 ? 0.5 : 0.2) , wait: (a.side ? 0.05 : INTRO.cut - 0.12) + INTRO.gap * i, loud: i ? 0 : 1 }); }); /* everybody comes in their own way */
+    X.foes.concat(X.team).forEach(a => { const L = a.side ? X.foes : X.team, i = L.indexOf(a); a.enter({ far: 2.5, turn: (a.home.x * (a.side ? -1 : 1) > 0.3 ? -0.5 : a.home.x * (a.side ? -1 : 1) < -0.3 ? 0.5 : 0.2) , wait: (a.side ? 0.05 : INTRO.cut - 0.12) + INTRO.gap * i, quick: INTRO.quick, loud: i ? 0 : 1 }); }); /* everybody comes in their own way */
     this.dir.play([
       { at: 0, cam: () => { const f = CAM.row(X, 1, { up: 0.02 }); return (k, dt, st) => { const c = f(k, dt, st); c.yaw += mix(0.35, 0.05, k); c.tall *= mix(1.30, 1.10, mid(k)); c.soft = 0.5; return c; }; } },
       { at: INTRO.cut, cam: () => { const f = CAM.row(X, -1, { own: 1, up: 0.02 }); return (k, dt, st) => { const c = f(k, dt, st); c.yaw -= mix(0.30, 0.02, k); c.tall *= mix(1.30, 1.10, mid(k)); c.soft = 0.5; return c; }; } },

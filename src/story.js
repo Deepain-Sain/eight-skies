@@ -90,7 +90,7 @@ Object.assign(Game.prototype, {
 { const G = Game.prototype, was = G.round; G.round = function () { return this.taleAt !== null && this.taleAt !== undefined && !this.show && !this.lesson ? Tale.round(this.taleAt, this.td || Save.d.tale.day) : was.call(this); };
   const crew = Object.getOwnPropertyDescriptor(G, 'crew').get; Object.defineProperty(G, 'crew', { get() { return this.taleAt !== null && this.taleAt !== undefined && !this.show && !this.lesson ? Save.d.team : crew.call(this); } });
   const ready = G.ready; G.ready = function () { return this.taleAt !== null && this.taleAt !== undefined ? true : ready.call(this); };
-  const deal = G.deal; G.deal = function () { const D = deal.call(this); if (this.show) { if (this.show.second) D.kit = id => (id === this.show.id ? { ...FIGHTERS[id], [FIGHTERS[id].slot]: FIGHTERS[id][FIGHTERS[id].second] } : null); return D; } if (this.lesson) return D; D.kit = id => Grow.kit(Save.d.grow, id); if (this.taleAt !== null && this.taleAt !== undefined) { D.boons = {}; D.health = null; D.tapping = Save.d.taps !== false; } return D; };
+  const deal = G.deal; G.deal = function () { const D = deal.call(this); if (this.show) { if (this.show.second) D.kit = id => (id === this.show.id ? { ...FIGHTERS[id], [FIGHTERS[id].slot]: FIGHTERS[id][FIGHTERS[id].second] } : null); return D; } if (this.lesson) return D; D.kit = id => Grow.kit(Save.d.grow, id); if (this.taleAt !== null && this.taleAt !== undefined) { D.boons = {}; D.health = null; } return D; };
   const fin = G.finish; G.finish = function () { if (this.taleAt !== null && this.taleAt !== undefined && this.b && this.screen === 'battle' && !this.lesson) return this.taleDone(); fin.call(this); };
   const front = G.front; G.front = function (m) { this.taleAt = null; this.tk = null; front.call(this, m); };
   const go = G.go; G.go = function (n) { go.call(this, n); $('tale').hidden = n !== 'tale'; $('talk').hidden = n !== 'talk'; if (n !== 'talk') this.tk = null; };
@@ -101,7 +101,7 @@ Object.assign(Game.prototype, {
   /* the first time, the story begins at once */
   G.openTale = function () { const T = Save.d.tale; if (!T.told.s0) return this.talk([...TALE[0].stages[0].say], 0, () => { T.told.s0 = 1; Save.put(); this.tale(0); }); this.tale(); };
   /* what a place does to both sides is said when the fight opens */
-  const sky = G.sky; G.sky = function (w) { sky.call(this, w); const r = this.b && this.b.round; if (r && r.twist) { const t = TWISTS[r.twist], e = document.createElement('em'); e.className = 'tw'; e.innerHTML = icon(t.icon) + t.name; e.title = t.text; $('skyTag').appendChild(e); } };
+  const sky = G.sky; G.sky = function (w) { sky.call(this, w); const r = this.b && this.b.round; if (r && r.twist) { const t = TWISTS[r.twist], e = document.createElement('em'); e.className = 'tw'; e.innerHTML = `${icon(t.icon)}<span>${t.name}</span>`; e.title = `${t.name}. ${t.text}`; $('skyTag').appendChild(e); } };
   const teach = G.teach; G.teach = function (n) { const r = this.b && this.b.round; if (n === 1 && r && r.twist && !Save.d.seen['tw_' + r.twist] && Save.d.seen.n_plan) return this.say('tw_' + r.twist, `${TWISTS[r.twist].name}: ${TWISTS[r.twist].text[0].toLowerCase()}${TWISTS[r.twist].text.slice(1)}`, 12); return teach.call(this, n); };
 }
 /* whoever is spoken to looks at whoever speaks, and the mouth moves with the words */

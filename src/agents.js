@@ -89,7 +89,7 @@ Object.assign(Game.prototype, {
   async meet(id, now) {
     this.agent = id; const f = FIGHTERS[id]; this.drawAgent(); const v = this.view, st = this.stage; $('agents').classList.toggle('wait', !Cast.got[id]);
     if (!Cast.on(id) || !this.clad(id)) { try { await Cast.ready(id, true); await this.dressed(id); } catch (e) { $('agents').classList.remove('wait'); $('agNote').textContent = 'This fighter could not be loaded. Check your connection, then tap the face again.'; $('agNote').hidden = false; return; } if (this.screen !== 'agents' || this.agent !== id) return; $('agents').classList.remove('wait'); }
-    if (!v.entryReady(id)) { await this.entrance(id); if (this.screen !== 'agents' || this.agent !== id) return; } $('agNote').hidden = true; const was = v.actors.length === 1 && v.actors[0] && v.actors[0].id === id && !v.b; if (!was) { v.show([id]); v.b = null; } const a = v.actors[0]; a.home.set(0, 0, 0); a.root.position.copy(a.home); a.yaw = a.root.rotation.y = 0; a.mood = 'idle'; const bow = () => { a.pose = { name: a.anim.has('win') ? 'win' : 'skill', t: 0 }; }; this.agTurn = 0; this.agSpin = 0; if (was && !now) bow();
+    if (!v.entryReady(id)) { await this.entrance(id); if (this.screen !== 'agents' || this.agent !== id) return; } $('agNote').hidden = true; const was = v.actors.length === 1 && v.actors[0] && v.actors[0].id === id && !v.b; if (!was) { v.show([id]); v.b = null; } const a = v.actors[0]; a.home.set(0, 0, 0); a.root.position.copy(a.home); a.yaw = a.root.rotation.y = 0; a.mood = 'idle'; const bow = () => bow_(a); this.agTurn = 0; this.agSpin = 0; if (was && !now) bow();
     st.setSky(f.world, false); Sound.sky = f.world; if (!was || now) { if (!a.enter({ far: 2.6, turn: (this.agSide = -(this.agSide || -1)) * 0.85, then: bow, loud: 2 })) bow(); if (!was && st.post) st.post.blink = true; } if (!st.works.open) v.warm();
   },
   drawAgent() {
@@ -128,7 +128,7 @@ Object.assign(Game.prototype, {
   /* set the scene so that the move has something to do, then play it as a turn of its own */
   playShow() {
     const b = this.b, { id, key, S } = this.show, u = b.units[1], T = b.units[4], mv = u.f[key]; this.show.on = true; for (const x of b.units) { x.pick = null; x.safe = 0; } b.sides.forEach(s => { s.picks = []; }); const hurt = S.hurt || (mv.style === 'support' && !mv.power ? 0.45 : 0); if (hurt) b.units.forEach(x => { if (!x.side) x.hp = Math.round(x.maxHp * hurt); });
-    if (S.set) S.set(b, u, T); if (key === 'sky') b.sides[0].gauge = 100; const Q = (x, k, t, m) => ({ u: x, key: k, mv: m || x.f[k], target: t, cost: 0, state: 'wait' }); b.phase = 'play'; b.half = 0; b.cur = null; b.queue = [Q(u, key, mv.target === 'one' ? T : null, S.mv ? { ...mv, ...S.mv } : null), ...(S.then ? S.then(b, u, T, Q) : [])]; b.rest = 0.45; b.ring = null; this.deck(true);
+    if (S.set) S.set(b, u, T); if (key === 'sky') b.sides[0].gauge = 100; const Q = (x, k, t, m) => ({ u: x, key: k, mv: m || x.f[k], target: t, cost: 0, state: 'wait' }); b.phase = 'play'; b.half = 0; b.cur = null; b.queue = [Q(u, key, mv.target === 'one' ? T : null, S.mv ? { ...mv, ...S.mv } : null), ...(S.then ? S.then(b, u, T, Q) : [])]; b.rest = 0.45; this.deck(true);
   },
   /* called every frame while a scene plays */
   showStep(real) { this.showT += real; if (!this.show.on && this.showT > 0.75) this.playShow(); },

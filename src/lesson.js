@@ -17,7 +17,7 @@ const LESSON = {
       { at: '.plate:nth-child(2)', say: 'Now Kit. Tap Osric to aim at him. He is weak to Storm, and that is where Kit comes from.', want: { aim: 1 } },
       { at: '.move.strong', say: 'Tap Overtake, his big move. It costs 3. Your team shares 6 energy each turn: the lights along the edge.', want: { move: 'strong' } },
       { at: '#guardBtn', say: 'The red number shows what Lumi is about to lose. Tap Guard: only a third gets through, and you keep 1 energy for the next turn.', want: { move: 'guard' } },
-      { at: '#goBtn', say: 'When a ring closes on someone, tap. Your hits get stronger and theirs get softer. Now tap Fight.', want: { go: 1 } },
+      { at: '#goBtn', say: 'That is all three. Now tap Fight and watch: your moves come first, one at a time, in the order you picked them. Then it is their turn.', want: { go: 1 } },
     ],
     2: [
       { at: '.plate:nth-child(2)', say: 'Osric guards this turn, so hits on him do little. Leave him alone for now.', next: 1 },

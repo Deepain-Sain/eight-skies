@@ -456,20 +456,20 @@ const NEWCOMERS = ['liana', 'ottilie', 'aeshna', 'ambrose', 'marisol']; // marke
 
 const ROUNDS = [ // energy: what the rivals share each turn; sun: how fast it fills for them; loose: how often they miss their best move; wary: how readily they guard once they have been hit hard; star: the third star
   { name: 'The glassworks',  home: 'kiln',  rivals: ['pip', 'brannoch', 'isaura'],  hp: 1.4,  atk: 1.4,  energy: 4, sun: 0.5,  loose: 1.2,  wary: 2, star: { k: 'weak', n: 3, text: 'Hit a weakness 3 times' } },
-  { name: 'Low harbour',     home: 'tide',  rivals: ['maren', 'osric', 'sionna'],   hp: 1.52, atk: 1.6, energy: 6, sun: 0.55, loose: 0.7,  wary: 2, star: { k: 'taps', n: 4, text: 'Make 4 exact taps' } },
+  { name: 'Low harbour',     home: 'tide',  rivals: ['maren', 'osric', 'sionna'],   hp: 1.52, atk: 1.6, energy: 6, sun: 0.55, loose: 0.7,  wary: 2, star: { k: 'together', n: 2, text: 'Send all three at one rival, twice' } },
   { name: 'Lantern orchard', home: 'grove', rivals: ['hesper', 'lumi', 'yew'],      hp: 1.3, atk: 1.44,  energy: 6, sun: 0.6,  loose: 0.5,  wary: 2, star: { k: 'interrupts', n: 1, text: 'Stop a Skybreak' } },
   { name: 'Signal yard',     home: 'storm', rivals: ['juno', 'dray', 'kit'],        hp: 1.36,  atk: 1.54, energy: 6, sun: 0.65, loose: 0.6,  wary: 2, star: { k: 'noons', n: 1, text: 'Strike together at High noon' } },
   { name: 'Crosswinds',      home: null,    rivals: ['tara', 'rafferty', 'yew'],    hp: 1.6,  atk: 1.48, energy: 6, sun: 0.65, loose: 0.45, wary: 2, star: { k: 'reacts', n: 4, text: 'Set off 4 marks' } },
   { name: 'The open sky',    home: null,    rivals: ['odile', 'reed', 'juno'],      hp: 1.34, atk: 1.44, energy: 6, sun: 0.75, loose: 0.35, wary: 2, star: { k: 'fast', n: 7, text: 'Win in 7 turns' } },
-  { name: 'Festival row',    home: 'kiln',  rivals: ['saffi', 'hasp', 'jasper'],    hp: 1.72,  atk: 1.72,  energy: 6, sun: 0.7,  loose: 0.4,  wary: 2, star: { k: 'blocks', n: 4, text: 'Soften 4 of their hits exactly' } },
+  { name: 'Festival row',    home: 'kiln',  rivals: ['saffi', 'hasp', 'jasper'],    hp: 1.72,  atk: 1.72,  energy: 6, sun: 0.7,  loose: 0.4,  wary: 2, star: { k: 'guards', n: 3, text: 'Guard 3 times' } },
   { name: 'The frozen quay', home: 'tide',  rivals: ['nerys', 'isbrand', 'maren'],  hp: 1.7, atk: 1.8, energy: 6, sun: 0.7,  loose: 0.35, wary: 2, star: { k: 'weak', n: 5, text: 'Hit a weakness 5 times' } },
   { name: 'Harvest fair',    home: 'grove', rivals: ['bryony', 'tatter', 'cairn'],  hp: 1.44,  atk: 1.44,  energy: 6, sun: 0.75, loose: 0.3,  wary: 2, star: { k: 'interrupts', n: 1, text: 'Stop a Skybreak' } },
   { name: 'Marching weather', home: 'storm', rivals: ['tabor', 'dray', 'ione'],     hp: 1.8, atk: 1.8, energy: 6, sun: 0.8,  loose: 0.25, wary: 2, star: { k: 'fast', n: 7, text: 'Win in 7 turns' } },
   /* open to everybody from the start. boss: the one in that place has more of everything than the round gives */
-  { name: 'Two strangers',   home: null,    rivals: ['orin', 'tamsin', 'nerys'],    hp: 1.77, atk: 1.77, energy: 6, sun: 0.75, loose: 0.35, wary: 2, open: true, star: { k: 'blocks', n: 4, text: 'Soften 4 of their hits exactly' } },
+  { name: 'Two strangers',   home: null,    rivals: ['orin', 'tamsin', 'nerys'],    hp: 1.77, atk: 1.77, energy: 6, sun: 0.75, loose: 0.35, wary: 2, open: true, star: { k: 'skills', n: 4, text: 'Use 4 support moves' } },
   { name: 'The gaol',        home: 'dusk',  rivals: ['hasp', 'gaoler', 'jasper'],   hp: 1.5, atk: 1.7, energy: 6, sun: 0.8,  loose: 0.25, wary: 2, open: true, boss: { at: 1, hp: 1.5, atk: 1.1 }, star: { k: 'interrupts', n: 1, text: 'Stop a Skybreak' } },
   { name: 'Off the map',     home: 'gale',  rivals: ['tavi', 'hedda', 'caspar'],    hp: 1.62, atk: 1.70, energy: 6, sun: 0.8,  loose: 0.25, wary: 2, open: true, star: { k: 'weak', n: 5, text: 'Hit a weakness 5 times' } },
-  { name: 'A quarter to night', home: 'dusk', rivals: ['hesper', 'samay', 'orin'], hp: 1.8, atk: 1.95, energy: 6, sun: 0.8,  loose: 0.25, wary: 2, open: true, boss: { at: 1, hp: 1.45, atk: 1.1 }, star: { k: 'taps', n: 5, text: 'Make 5 exact taps' } },
+  { name: 'A quarter to night', home: 'dusk', rivals: ['hesper', 'samay', 'orin'], hp: 1.8, atk: 1.95, energy: 6, sun: 0.8,  loose: 0.25, wary: 2, open: true, boss: { at: 1, hp: 1.45, atk: 1.1 }, star: { k: 'down', n: 3, text: 'Bring down a rival by turn 3' } },
   { name: 'The night shift', home: null,    rivals: ['kiran', 'noor', 'rook'],      hp: 1.62, atk: 1.72, energy: 6, sun: 0.8,  loose: 0.25, wary: 2, open: true, star: { k: 'reacts', n: 5, text: 'Set off 5 marks' } },
   { name: 'Fourteen weights', home: 'stone', rivals: ['odile', 'lode', 'hasp'],     hp: 1.36, atk: 1.42, energy: 6, sun: 0.8,  loose: 0.25, wary: 2, open: true, boss: { at: 1, hp: 1.38, atk: 1.08 }, star: { k: 'interrupts', n: 1, text: 'Stop a Skybreak' } },
   { name: 'Under one roof',  home: null,    rivals: ['ottilie', 'ambrose', 'liana'], hp: 1.31, atk: 1.86, energy: 6, sun: 0.8,  loose: 0.25, wary: 2, open: true, boss: { at: 1, hp: 1.30, atk: 1.06 }, star: { k: 'reacts', n: 5, text: 'Set off 5 marks' } },
@@ -479,7 +479,7 @@ const FREE = { name: 'Even match', home: null, rivals: null, hp: 1.3, atk: 1.3, 
 
 /* Every fighter is open from the start. */
 const START = ROSTER;
-const earned = (n, r, b) => { const s = b.stats, k = r.star.k, v = k === 'taps' || k === 'blocks' ? (b.tapping ? (k === 'taps' ? s.best : 0) + s.blocks : r.star.n) /* with timed taps switched off, winning is enough */ : k === 'fast' ? (b.turn <= r.star.n ? r.star.n : 0) : s[k]; return [true, s.fallen === 0, v >= r.star.n]; }; // the three stars of a round that has been won
+const earned = (n, r, b) => { const s = b.stats, k = r.star.k, v = k === 'fast' ? (b.turn <= r.star.n ? r.star.n : 0) : k === 'down' ? (s.down && s.down <= r.star.n ? r.star.n : 0) : k === 'fresh' ? (s.stale ? 0 : r.star.n) : s[k]; return [true, s.fallen === 0, v >= r.star.n]; }; // the three stars of a round that has been won
 
 /* The climb: floor after floor with the same three fighters. Their health carries over, and every floor won brings one boon. */
 const CLIMB = {
@@ -496,7 +496,7 @@ const BOONS = {
   second:   { name: 'Safe hands',    icon: 'shield', text: 'Guarding also heals 7%.' },
   memory:   { name: 'Long memory',   icon: 'crack',  text: 'Marks last a turn longer and hit 35% harder when set off.' },
   tricks:   { name: 'New tricks',    icon: 'atkup',  text: 'Repeating a move costs it only half as much.', max: 2 },
-  eye:      { name: 'Keen eye',      icon: 'atkup',  text: 'Exact taps are easier and hit 12% harder.', max: 2 },
+  eye:      { name: 'Keen eye',      icon: 'atkup',  text: 'Hits on a rival below half health do 20% more.' },
   nerve:    { name: 'Weak spot',     icon: 'crack',  text: 'Hits on a weakness do 12% more.' },
   blaze:    { name: 'Bright sun',    icon: 'sun',    text: 'Skybreaks and High noon hit 20% harder.' },
   comeback: { name: 'For the fallen', icon: 'regen', text: 'When a fighter falls, the others heal 15%.' },

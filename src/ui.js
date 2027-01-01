@@ -31,7 +31,7 @@ class Game {
     $('fight').onclick = () => { Sound.start(); Sound.fx('pick'); this.fight(); };
     $('speedBtn').onclick = () => { Save.d.speed = { 1: 1.5, 1.5: 2 }[Save.d.speed] || 1; Save.put(); this.toggles(); Sound.fx('tap'); };
     $('autoBtn').onclick = () => { if (!this.b || (this.lesson && this.lesson.turn < 4)) return; const s = this.b.sides[0]; s.auto = !s.auto; this.b.todo = this.b.phase === 'pick' ? null : this.b.todo; this.b.wait = this.b.phase === 'pick' ? 0.3 : this.b.wait; if (this.b.phase === 'pick') { this.deck(s.auto); if (s.auto) ['n_plan', 'n_sun', 'n_seen', 'n_guard', 'n_grd', 'n_weak', 't_aim', 't_go', 't_guard'].forEach(k => this.hush(k)); } this.toggles(); Sound.fx('tap'); }; $('guardBtn').onclick = () => this.order('guard'); $('goBtn').onclick = () => this.start();
-    $('sun').onclick = () => { if (performance.now() - (this.pulledAt || -999) > 90) this.order('sky'); }; $('sun').onpointerdown = e => this.grab(e, 'sky'); $('battle').addEventListener('pointerdown', e => { if (this.view && this.view.cine) { if (!e.target.closest('.tools, #pauseBtn')) this.skipFilm(); } else if (this.view && this.view.intro) this.view.endIntro(); else if (!e.target.closest('.tools, #pauseBtn')) this.tapRing(e.timeStamp); });
+    $('sun').onclick = () => { if (performance.now() - (this.pulledAt || -999) > 90) this.order('sky'); }; $('sun').onpointerdown = e => this.grab(e, 'sky'); $('battle').addEventListener('pointerdown', e => { if (this.view && this.view.cine) { if (!e.target.closest('.tools, #pauseBtn')) this.skipFilm(); } else if (this.view && this.view.intro) this.view.endIntro(); });
   }
   /* the row of rivals at the top takes a little of the picture */
   get inset() { if (this.show || this.screen === 'front' || this.screen === 'agents') return 0; let more = 0; if (this.screen === 'battle' && !this.low && !$('hint').hidden) { const r = $('hint').getBoundingClientRect(); if (r.top < innerHeight * 0.3) more = r.height - 4; } return Math.max(0, this.probe.offsetHeight - 6) + (this.screen === 'battle' ? 46 + more : 0); } // a hint at the top pushes the picture down, so that it covers nobody
@@ -123,7 +123,7 @@ class Game {
   /* how fast the story runs. While moves play it takes its time, so that each one can be followed from beginning to end */
   flowing() { const b = this.b; return this.screen !== 'battle' || !b || this.over || this.view.intro ? 1 : this.view.cine ? (this.view.cine.noon ? RULES.pace.noon : RULES.pace.film) : b.phase === 'pick' || b.phase === 'new' ? 1 : RULES.pace.move; }
   step(real) {
-    if (!this.view) return; if (!this.measured && this.screen === 'front' && this.F && this.F.t > 4.2 && this.F.landed >= 3) this.measure(); if (this.paused) { this.stage.update(0, real); return; } this.stepAt = performance.now(); if (this.ahead) this.runAhead();
+    if (!this.view) return; if (!this.measured && this.screen === 'front' && this.F && this.F.t > 4.2 && this.F.landed >= 3) this.measure(); if (this.paused) { this.stage.update(0, real); return; } if (this.ahead) this.runAhead();
     this.flow = (this.flow || 1) + (this.flowing() - (this.flow || 1)) * (1 - Math.exp(-real * 7)); let dt = real * (this.screen === 'battle' && !this.over ? Save.d.speed : 1) * this.flow;
     if (this.view.slow > 0) { const k = this.view.slow / 0.4; dt *= 1 - 0.45 * k * k * (3 - 2 * k); this.view.slow -= real; } // a heavy blow holds its breath: time slows, and picks up again, without ever standing still
     if (this.b && this.screen === 'battle' && !this.view.intro) this.b.update(dt);
@@ -167,14 +167,17 @@ class Game {
   }
 
   /* ---- battle: pick for your three, watch the rivals pick, then see the moves play one by one ---- */
+  newBattle() { return new Battle({ ...this.deal(), on: (e, d) => this.view.on(e, d) }); }
+  /* who of your team still needs a move from you. With friends some of them are theirs (see friends.js) */
+  dueMine() { return this.b.due(); }
   async fight() {
     if (this.busy || !this.ready()) return; const r = this.round(), need = [...this.crew, ...r.rivals];
     if (!await this.bring(need, 'Calling the rivals', 'Could not reach a fighter. Tap to go back.', this.matter)) return;
     this.over = null; this.go('battle'); $('deck').classList.remove('away'); $('plates').hidden = false; $('bodies').hidden = false; document.querySelector('#battle .top').hidden = false; $('banner').hidden = $('phase').hidden = true; this.stage.still = false; Sound.heat = 1; Sound.sky = r.home || 'dawn';
-    this.b = new Battle({ ...this.deal(), on: (e, d) => this.view.on(e, d) }); this.films = new Set(); this.ahead = 0; this.blind = false; this.rgDone = null; this.foreKey = ''; $('veil').hidden = $('ring').hidden = true; this.view.bind(this.b); this.me = this.b.units[0]; this.goal = this.b.units[4]; this.hintT = 0; this.callT = 0; this.ribT = 0; $('call').hidden = true; $('hint').hidden = true; $('pops').innerHTML = '';
+    this.b = this.newBattle(); this.films = new Set(); this.ahead = 0; this.blind = false; this.foreKey = ''; $('veil').hidden = true; this.view.bind(this.b); this.me = this.b.units[0]; this.goal = this.b.units[4]; this.hintT = 0; this.callT = 0; this.ribT = 0; $('call').hidden = true; $('hint').hidden = true; $('pops').innerHTML = '';
     this.stage.setSky(r.home || 'dawn'); this.sky(r.home); this.low = true; $('deck').classList.add('low'); $('battle').classList.remove('picking'); this.buildHud(); this.fit(); this.toggles();
     if (!this.stage.works.open) { this.view.warm(); this.view.actors.forEach(a => { if (a) this.view.entryReady(a.id, a); }); /* what they come in with is needed first */ await this.settle(8, 'Getting the effects ready'); if (!this.b || this.screen !== 'battle') return; this.stage.realm.warm([...this.b.units.map(u => u.id), 'noon']); }
-    if (this.show || (window.__TEST__ && !this.wantIntro) || !this.view.dir.cine) { this.stage.battleShot(4); this.stage.view.pos.set(3.5, 2.4, 9.5); this.stage.view.at.set(0, 1.2, -2); return; }
+    if (this.show || (window.__TEST__ && !this.wantIntro) || !this.view.dir.cine || this.b.turn) { this.stage.battleShot(4); this.stage.view.pos.set(3.5, 2.4, 9.5); this.stage.view.at.set(0, 1.2, -2); return; }
     this.away(true); const st = this.stage, n = Save.d.round, b = $('banner'); st.panel = st.panelGoal = st.inset = st.insetGoal = 0; b.className = 'intro w-' + (r.home || 'dawn'); b.innerHTML = `<b>${r.name}</b><br><span>${this.where()}</span>`; b.hidden = false; this.view.openIntro(); Sound.fx('bell', 0.7); Sound.fx('panel');
   }
   /* which fight this is, in a few words */
@@ -195,7 +198,7 @@ class Game {
   aim(u) { if (!this.b || u.ko || this.over || this.b.phase !== 'pick' || !this.may('aim', u.slot)) return; this.goal = u; this.did('aim'); Sound.fx('tap'); if (this.me.pick) this.b.point(this.me, u); }
   buildMoves() {
     const u = this.me, d = $('deck'); WORLD_IDS.forEach(w => d.classList.toggle('w-' + w, w === u.world)); for (const k in this.cache) if (/^[vgp]\d$/.test(k)) delete this.cache[k];
-    $('moves').innerHTML = ['quick', 'strong', 'skill'].map(k => { const m = u.f[k]; return `<button class="move ${k} w-${u.world}" data-k="${k}" aria-label="${m.name}. ${m.cost ? 'Costs ' + m.cost : 'Free'}. ${m.text}"><span class="cloth"><span class="veil"></span><span class="txt"><b>${m.name}</b><span>${m.say}</span></span></span><span class="cost">${m.cost ? '<u></u>'.repeat(m.cost) : 'Free'}</span><span class="medal">${GLYPH.icon(signOf(u, k))}<span class="left" hidden></span></span><em class="tag" hidden></em></button>`; }).join('');
+    $('moves').innerHTML = ['quick', 'strong', 'skill'].map(k => { const m = u.f[k]; return `<button class="move ${k} w-${u.world}${m.name.length + m.say.length > 44 ? ' much' : ''}" data-k="${k}" aria-label="${m.name}. ${m.cost ? 'Costs ' + m.cost : 'Free'}. ${m.text}"><span class="cloth"><span class="veil"></span><span class="txt"><b>${m.name}</b><span>${m.say}</span></span></span><span class="cost">${m.cost ? '<u></u>'.repeat(m.cost) : 'Free'}</span><span class="medal">${GLYPH.icon(signOf(u, k))}<span class="left" hidden></span></span><em class="tag" hidden></em></button>`; }).join('');
     this.peek = null; this.moveEls = [...$('moves').children]; this.moveEls.forEach(b => { b.onclick = () => { if (performance.now() - (this.pulledAt || -999) > 90) this.order(b.dataset.k); }; b.onpointerdown = e => this.grab(e, b.dataset.k); b.onpointermove = e => { if (e.pointerType === 'mouse' && this.peek !== b.dataset.k && Math.abs(e.movementX) + Math.abs(e.movementY) > 0 && this.stage.time - (this.pickAt || -9) > 0.7 && this.b && this.b.can(this.me, b.dataset.k) === 'ok') this.peek = b.dataset.k; }; b.onpointerleave = () => { this.peek = null; }; });
   }
   /* an ability is tapped, or pulled out of its card and dropped on whoever it is meant for */
@@ -209,7 +212,7 @@ class Game {
       if (!P.on) { if (Math.hypot(q.clientX - x0, q.clientY - y0) < 14 || b.can(u, k) !== 'ok') return; P.on = true; this.review = true; this.view.linger = 0; this.view.lingerU = null; el.className = `medal w-${u.world}`; el.innerHTML = GLYPH.icon(signOf(u, k)); el.hidden = false; card.classList.add('empty'); this.hush('n_plan'); Sound.start(); Sound.fx('tap'); }
       P.out = !$('deck').contains(document.elementFromPoint(q.clientX, q.clientY)); el.style.transform = `translate(${q.clientX.toFixed(0)}px, ${q.clientY.toFixed(0)}px)`; el.classList.toggle('out', P.out); P.went = P.went || P.out; if (mv.target !== 'one') return; const t = P.out ? this.nearest(q.clientX, q.clientY) : was; if (t && t !== this.goal) { this.goal = t; if (P.out) Sound.fx('peg', 0.7); }
     };
-    const up = q => { if (q.pointerId !== id) return; const on = P.on, go = on && (P.out || (!P.went && Math.hypot(q.clientX - x0, q.clientY - y0) < 44)); if (on) this.pulledAt = performance.now(); if (on && !P.out) this.goal = was; if (on && !go) this.review = !!b.due().length; off(); if (go) this.order(k); }; // a tap with an unsteady finger is still a tap
+    const up = q => { if (q.pointerId !== id) return; const on = P.on, go = on && (P.out || (!P.went && Math.hypot(q.clientX - x0, q.clientY - y0) < 44)); if (on) this.pulledAt = performance.now(); if (on && !P.out) this.goal = was; if (on && !go) this.review = !!this.dueMine().length; off(); if (go) this.order(k); }; // a tap with an unsteady finger is still a tap
     addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', stop);
   }
   nearest(x, y) { let best = null, far = 1e9; for (const u of this.b.live(1)) { const a = this.view.of(u), p = this.stage.screen(V(a.home.x, a.size * 0.5, a.home.z)), d = Math.hypot(p.x - x, (p.y - y) * 0.5); if (d < far) { far = d; best = u; } } return best; }
@@ -235,14 +238,18 @@ class Game {
   }
   /* on to the next fighter without a move; one who can afford nothing guards */
   follow(u) {
-    const b = this.b; let next = null; for (const x of b.due()) { if (['quick', 'strong', 'skill', 'sky'].some(k => b.can(x, k) === 'ok')) { if (!next || (next.slot < u.slot && x.slot > u.slot)) next = x; } else { b.pick(x, 'guard'); this.say('t_guard', `No energy left, so ${midName(x.f)} guards. Tap a fighter to change a pick.`, 7); } }
-    if (next) { this.me = next; this.buildMoves(); if (!this.danger(next)) this.say('t_aim', 'Drag a move onto a rival to aim it, or tap the rival first.', 9); } else if (!b.due().length) this.say('t_go', 'Tap Fight when you are ready. Your moves play in the order you picked them.', 9);
+    const b = this.b; let next = null; for (const x of this.dueMine()) { if (['quick', 'strong', 'skill', 'sky'].some(k => b.can(x, k) === 'ok')) { if (!next || (next.slot < u.slot && x.slot > u.slot)) next = x; } else { b.pick(x, 'guard'); this.say('t_guard', `No energy left, so ${midName(x.f)} guards. Tap a fighter to change a pick.`, 7); } }
+    if (next) { this.me = next; this.buildMoves(); if (!this.danger(next)) this.say('t_aim', 'Drag a move onto a rival to aim it, or tap the rival first.', 9); } else if (!this.dueMine().length) this.say('t_go', 'Tap Fight when you are ready. Your moves play in the order you picked them.', 9);
   }
-  ready_() { return this.b.phase === 'pick' && !this.b.due().length; }
+  ready_() { return this.b.phase === 'pick' && !this.dueMine().length; }
+  /* everything is picked: on with it */
+  commit() { this.b.go(); }
+  /* what the big button says, and whether it is still waiting for something */
+  goText(n, s) { return [!n ? 'Fight' : s.picks.length ? `${n} more to pick` : n === 1 ? 'Pick a move' : 'Pick a move for each', !!n]; }
   start() {
     const b = this.b; if (!b || this.over || this.view.cine || b.phase !== 'pick' || !this.may('go')) return; Sound.start();
-    if (!this.ready_()) { Sound.fx('no'); const c = this.chips[b.due()[0].slot]; c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake'); return; }
-    this.hush('t_go'); this.hush('t_guard'); this.hush('n_plan'); Sound.fx('panel', 1.1); this.did('go'); b.go();
+    if (!this.ready_()) { Sound.fx('no'); const c = this.chips[this.dueMine()[0].slot]; c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake'); return; }
+    this.hush('t_go'); this.hush('t_guard'); this.hush('n_plan'); Sound.fx('panel', 1.1); this.did('go'); this.commit();
   }
   toggles() { $('speedBtn').textContent = Save.d.speed + 'x'; $('speedBtn').setAttribute('aria-pressed', Save.d.speed !== 1); $('speedBtn').setAttribute('aria-label', Save.d.speed === 1 ? 'Normal speed' : `${Save.d.speed} times normal speed`); const a = !!(this.b && this.b.sides[0].auto); $('autoBtn').setAttribute('aria-pressed', a); $('soundBtn').innerHTML = icon(Save.d.sound ? 'sound' : 'mute'); $('soundBtn').setAttribute('aria-label', Save.d.sound ? 'Turn sound off' : 'Turn sound on'); }
   sound() { Save.d.sound = !Save.d.sound; Sound.on = Save.d.sound; Sound.mix(); Save.put(); this.toggles(); Sound.fx('tap'); }
@@ -253,9 +260,8 @@ class Game {
     if (e === 'turn') { this.review = false; this.view.linger = 0;
       if (this.goal.ko) this.goal = b.live(1)[0] || this.goal; this.me = b.due()[0] || b.live(0)[0] || this.me; this.buildMoves(); this.pips(); this.deck(b.sides[0].auto); if (!this.lesson) this.ribbon('mine', `Turn ${d.n}`, b.sides[0].auto ? 'Your team picks' : 'Pick your moves', 1.25); Sound.fx('bell', 0.35);
     }
-    if (e === 'phase') { if (d.phase === 'play') { this.deck(true); this.hintT = 0; $('hint').hidden = true; if (b.queue.some(o => !o.u.side && o.state === 'wait')) this.ribbon('mine', '', 'Your team moves', 1.05); else this.ribT = Math.min(this.ribT, 0.01); } if (d.phase === 'theirs') this.ribbon('foes', '', 'Rivals move', 1.05); }
+    if (e === 'phase') { if (d.phase === 'play') { this.deck(true); this.hintT = 0; $('hint').hidden = true; if (b.queue.some(o => o.u.side === d.side && o.state === 'wait')) this.now(d.side); else this.ribT = Math.min(this.ribT, 0.01); } if (d.phase === 'theirs') this.now(d.side); }
     if (e === 'plan' && !b.sides[0].auto && !this.lesson) this.teach(b.turn);
-    if (e === 'tap') this.ringDone(d);
     if (e === 'ko' && d.u === this.goal) this.goal = b.live(1)[0] || this.goal;
     if (e === 'charge') { const w = WORLDS[d.u.world].loses.map(x => WORLDS[x].name).join(' or '); this.later = () => this.say('t_tele', `${d.u.f.name} is gathering power for a Skybreak next turn. A ${w} hit stops it.`, 9); }
     if (e === 'react' && d.u.side === 0) this.say('t_react', `${MARKS[d.world].react[d.u.world]}! ${WORLDS[d.u.world].name} set off the ${MARKS[d.world].name} mark: ${MARKS[d.world].text}.`, 7);
@@ -264,6 +270,8 @@ class Game {
     if (e === 'turn' && this.later) { this.later(); this.later = null; }
     if (e === 'over') { this.over = d.result; this.endT = 0; $('hint').hidden = $('phase').hidden = true; this.later = null; Sound.heat = 0; }
   }
+  /* whose moves play now */
+  now(side) { if (side) this.ribbon('foes', '', 'Rivals move', 1.05); else this.ribbon('mine', '', 'Your team moves', 1.05); }
   energy() { const p = $('pips'); p.classList.remove('flash'); void p.offsetWidth; p.classList.add('flash'); }
   sky(w) { this.skyW = w; const t = $('skyTag'); t.className = 'w-' + (w || 'dawn'); t.innerHTML = `<span class="dial">${icon(w || 'dawn')}</span>${w ? WORLDS[w].name + ' sky, +30%' : 'Open sky'}`; this.cache.skyL = null; if (w && this.view.cine && !this.view.cine.u.side) this.later = () => this.say('t_sky', `You hold the sky. ${WORLDS[w].name} fighters hit 30% harder for 3 turns.`, 7); }
   cine(c) {
@@ -309,7 +317,7 @@ class Game {
   }
   tick(real) {
     if (this.show) { this.showStep(real); return; } this.nameTags(real); if (this.lesson) this.lessonStep(real);
-    const b = this.b, st = this.stage, D = this.view.dir, foes = b.units.filter(u => u.side), mine = b.units.filter(u => !u.side), s = b.sides[0], me = this.me, cine = this.view.cine, picking = b.phase === 'pick' && !this.over && !this.view.intro, hand = picking && !s.auto, fore = hand ? this.foresee() : null; this.ringTick();
+    const b = this.b, st = this.stage, D = this.view.dir, foes = b.units.filter(u => u.side), mine = b.units.filter(u => !u.side), s = b.sides[0], me = this.me, cine = this.view.cine, picking = b.phase === 'pick' && !this.over && !this.view.intro, hand = picking && !s.auto, fore = hand ? this.foresee() : null;
     if (this.hintT > 0) { const free = !cine && !this.over && !this.view.intro && $('call').hidden | $('call').classList.contains('out') && !(D.on && D.act && D.act.key !== 'quick') && !(this.ribT > 0); if (free) this.hintT -= real; $('hint').hidden = !free || this.hintT <= 0; }
     this.set('hinted', !this.low && !$('hint').hidden ? $('hint').textContent : '', () => { if (!cine) this.fit(); }); // hints wait until the stage is quiet
     if (this.ribT > 0 && (this.ribT -= real) <= 0) $('phase').classList.add('out');
@@ -328,7 +336,7 @@ class Game {
       this.set('me' + i, hand && u === me, v => { c.classList.toggle('me', v); c.setAttribute('aria-pressed', v); }); this.set('o' + i, u.ko, v => { c.classList.toggle('out', v); c.disabled = v; }); this.set('nw' + i, who === u, v => c.classList.toggle('now', v)); this.set('t' + i, !!at && at === u, v => c.classList.toggle('threat', v));
     });
     /* the order of play: yours on the left of the sun, theirs on the right */
-    if (this.low) { const left = s.picks, right = [...b.sides[1].picks].sort((p, q) => p.u.slot - q.u.slot); this.orderEls.forEach((e, i) => { const o = i < 3 ? left[i] : right[i - 3], v = o ? `${o.u.key}|${o.u.ko && o.state !== 'done' ? 'lost' : o === b.cur || (o.u === who && o.state === 'done' && b.cur && b.cur.extra) ? 'now' : o.state}|${o.key}` : ''; this.set('or' + i, v, () => { e.hidden = !o; if (!o) return; e.className = `w-${o.u.world} ${v.split('|')[1]}`; e.style.backgroundImage = `url(${this.faces[o.u.id]})`; e.innerHTML = GLYPH.icon(o.key === 'guard' ? 'guard' : signOf(o.u, o.key)); e.setAttribute('aria-label', `${o.u.f.name}: ${o.mv.name}`); }); }); }
+    if (this.low) { const left = s.picks, right = b.duel ? b.sides[1].picks : [...b.sides[1].picks].sort((p, q) => p.u.slot - q.u.slot); this.orderEls.forEach((e, i) => { const o = i < 3 ? left[i] : right[i - 3], v = o ? `${o.u.key}|${o.u.ko && o.state !== 'done' ? 'lost' : o === b.cur || (o.u === who && o.state === 'done' && b.cur && b.cur.extra) ? 'now' : o.state}|${o.key}` : ''; this.set('or' + i, v, () => { e.hidden = !o; if (!o) return; e.className = `w-${o.u.world} ${v.split('|')[1]}`; e.style.backgroundImage = `url(${this.faces[o.u.id]})`; e.innerHTML = GLYPH.icon(o.key === 'guard' ? 'guard' : signOf(o.u, o.key)); e.setAttribute('aria-label', `${o.u.f.name}: ${o.mv.name}`); }); }); }
     this.set('en', s.energy + '/' + s.full, () => { [...$('pips').children].forEach((p, i) => p.style.setProperty('--p', i < s.energy ? 1 : 0)); });
     const g = s.gauge, sun = $('sun'), owner = s.sun; this.set('gz', Math.floor(g) + (hand ? me.id : '') + (owner ? owner.id : ''), () => { const full = g >= 100; sun.style.setProperty('--p', (g / 100).toFixed(2)); sun.classList.toggle('full', full && !(owner && owner !== me)); sun.classList.toggle('taken', !!owner); const face = full && (hand || owner) ? GLYPH.icon((owner || me).id + '.sky') : icon('dawn'), was = sun.querySelector('.disc svg'); if (was) was.outerHTML = face; const t = !full ? Math.floor(g) + '%' : owner ? (owner === me ? owner.f.sky.name : `With ${owner.f.name}`) : hand ? me.f.sky.name : 'Skybreak'; sun.querySelector('b').textContent = t; sun.setAttribute('aria-label', full ? `Skybreak: ${me.f.sky.name}. ${me.f.sky.text}` : `Skybreak ${Math.floor(g)}% full`); });
     const left = b.sky.t === Infinity ? 100 : Math.round(b.sky.t / RULES.skyTurns * 100); this.set('skyL', left, v => { const d = $('skyTag').querySelector('.dial'); if (d) d.style.setProperty('--left', v + '%'); });
@@ -343,7 +351,7 @@ class Game {
         if ((mv.do || []).some(x => x.k === 'stun') && L.some(t => b.charging(t))) { tag = 'Stops it'; hot = true; }
         const has = k === 'skill' && mv.uses ? me.uses.skill + (on ? 1 : 0) : -1; if (!has && !on) { tag = 'Used up'; hot = false; tone = 'bad'; } this.set('g' + i, tag + hot + has + tone + old, () => { const t = el.querySelector('.tag'); t.textContent = tag; t.hidden = !tag; t.classList.toggle('hot', hot); t.classList.toggle('bad', !hot && tone === 'bad'); t.classList.toggle('good', !hot && tone === 'good'); el.classList.toggle('old', old); el.querySelector('.txt > span').textContent = old ? 'Used last turn: half as strong' : mv.say; const l = el.querySelector('.left'); l.hidden = has < 0; if (has >= 0) l.innerHTML = Array.from({ length: Math.max(mv.uses, has) }, (_, n) => `<u class="${n < has ? 'on' : ''}"></u>`).join(''); el.setAttribute('aria-label', `${mv.name}. ${mv.cost ? 'Costs ' + mv.cost : 'Free'}. ${mv.text}${has >= 0 ? ` ${has} left.` : ''}`); });
       });
-      const n = b.due().length; this.set('due', n + '/' + s.picks.length, () => { const q = $('goBtn'); q.textContent = !n ? 'Fight' : s.picks.length ? `${n} more to pick` : n === 1 ? 'Pick a move' : 'Pick a move for each'; q.classList.toggle('wait', !!n); }); this.set('gd', !!o && o.key === 'guard', v => { $('guardBtn').classList.toggle('on', v); $('guardBtn').setAttribute('aria-pressed', v); });
+      const [say, wait] = this.goText(this.dueMine().length, s); this.set('due', say + wait, () => { const q = $('goBtn'); q.textContent = say; q.classList.toggle('wait', wait); }); this.set('gd', !!o && o.key === 'guard', v => { $('guardBtn').classList.toggle('on', v); $('guardBtn').setAttribute('aria-pressed', v); });
     } else if (this.cache.due !== undefined) { delete this.cache.due; delete this.cache.gd; }
     if (picking) this.view.marks(hand && !me.ko ? me : null, this.goal, null, st.time); else this.view.marks(this.over ? null : who, null, this.over ? null : at, st.time);
   }
@@ -352,9 +360,9 @@ class Game {
   card(html, low = false) { $('card').innerHTML = html; $('shade').hidden = false; $('shade').classList.toggle('low', low); $('card').scrollTop = 0; const f = $('card').querySelector('button'); if (f && matchMedia('(hover: hover)').matches) f.focus({ preventScroll: true }); }
   resume() { Sound.fx('tap'); $('shade').hidden = true; this.paused = false; }
   key(e) {
-    if (e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key.toLowerCase(); if (this.screen === 'front' && this.F && !this.F.menu && (k === 'enter' || k === ' ')) { e.preventDefault(); this.begin(); return; } if ((k === 'escape' || k === 'backspace') && $('shade').hidden) { if (this.show) { e.preventDefault(); this.endShow(); return; } if (this.screen === 'agents') { e.preventDefault(); $('agBack').click(); return; } if (this.screen === 'team') { e.preventDefault(); $('homeBtn').click(); return; } } if (this.screen === 'agents' && (k === 'arrowleft' || k === 'arrowright') && !(e.target.closest && e.target.closest('#agTabs'))) { const i = ROSTER.indexOf(this.agent), n = ROSTER.length; this.meet(ROSTER[(i + (k === 'arrowleft' ? n - 1 : 1)) % n]); return; } if (this.screen !== 'battle' || this.show) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || !e.key || (e.target.closest && e.target.closest('input'))) return; const k = e.key.toLowerCase(); if (this.screen === 'front' && this.F && !this.F.menu && (k === 'enter' || k === ' ')) { e.preventDefault(); this.begin(); return; } if ((k === 'escape' || k === 'backspace') && $('shade').hidden) { if (this.show) { e.preventDefault(); this.endShow(); return; } if (this.screen === 'agents') { e.preventDefault(); $('agBack').click(); return; } if (this.screen === 'team') { e.preventDefault(); $('homeBtn').click(); return; } } if (this.screen === 'agents' && (k === 'arrowleft' || k === 'arrowright') && !(e.target.closest && e.target.closest('#agTabs'))) { const i = ROSTER.indexOf(this.agent), n = ROSTER.length; this.meet(ROSTER[(i + (k === 'arrowleft' ? n - 1 : 1)) % n]); return; } if (this.screen !== 'battle' || this.show) return;
     if (k === 'escape' || k === 'p') { e.preventDefault(); if (this.paused) this.resume(); else this.pause(); return; } if (this.paused || this.over || !$('shade').hidden) return;
-    if ((k === ' ' || k === 'enter') && this.b && this.b.phase === 'play') { e.preventDefault(); if (this.view.cine) this.skipFilm(); else this.tapRing(e.timeStamp); return; }
+    if ((k === ' ' || k === 'enter') && this.b && this.b.phase === 'play') { e.preventDefault(); if (this.view.cine) this.skipFilm(); return; }
     if ('123'.includes(k) && k.length === 1) this.pick(+k - 1); else if ('qwe'.includes(k) && k.length === 1) this.order(['quick', 'strong', 'skill']['qwe'.indexOf(k)]); else if (k === 'r') this.order('sky'); else if (k === 'g') this.order('guard'); else if (k === 'enter' && !(e.target.closest && e.target.closest('button'))) this.start(); else if (k === 'a') $('autoBtn').click(); else if (k === 'f') $('speedBtn').click();
     else if (k === 'arrowleft' || k === 'arrowright') { const l = this.b.live(1), i = l.indexOf(this.goal); this.aim(l[(i + (k === 'arrowleft' ? l.length - 1 : 1)) % l.length]); }
   }

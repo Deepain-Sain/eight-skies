@@ -52,7 +52,7 @@
   <div id="tags" aria-hidden="true"></div>
   <button id="startBtn"><span>Start</span></button>
   <nav id="menu" aria-label="Main menu" hidden>
-    <button class="door play" id="mTale"></button><button class="door fights" id="mPlay"></button><button class="door learn" id="mLearn"></button><button class="door who" id="mAgents"></button>
+    <button class="door play" id="mTale"></button><button class="door mates" id="mMates"></button><button class="door fights" id="mPlay"></button><button class="door learn" id="mLearn"></button><button class="door who" id="mAgents"></button>
     <div class="small"><button id="mOpt"><svg class="i"><use href="#i-gear"/></svg>Settings</button><button id="mSound"></button></div>
   </nav>
 </section>
@@ -79,6 +79,8 @@
   </header>
   <div id="slots"></div>
   <div class="panel" id="teamPanel">
+    <div id="mateTabs" role="tablist"></div>
+    <div id="mateBox" role="tabpanel"></div>
     <div class="bout"><button class="step" id="prevRound" aria-label="Previous round"><svg class="i"><use href="#i-left"/></svg></button>
       <div class="bout-text"><b id="roundName"></b><span id="roundTip"></span></div><div id="roundFoes"></div>
       <button class="step" id="nextRound" aria-label="Next round"><svg class="i"><use href="#i-right"/></svg></button></div>
@@ -91,8 +93,8 @@
 <section id="battle" hidden>
   <header class="top">
     <button class="round-btn" id="pauseBtn" aria-label="Pause"><svg class="i"><use href="#i-pause"/></svg></button>
-    <div id="skyTag" role="status"></div>
-    <span class="tools"><button class="pill" id="speedBtn" aria-pressed="false">1x</button><button class="pill" id="autoBtn" aria-pressed="false">Auto</button></span>
+    <div class="mid"><div id="skyTag" role="status"></div><div id="foeSun" role="img" hidden><span class="dial"><svg class="i"><use href="#i-dawn"/></svg></span><b></b></div></div>
+    <span class="tools"><button class="pill" id="speedBtn" aria-pressed="false">1x</button><button class="pill" id="autoBtn" aria-pressed="false">Auto</button><button class="round-btn" id="sayBtn" aria-label="Say something" hidden><svg class="i"><use href="#i-talk"/></svg></button></span>
   </header>
   <div id="plates" role="group" aria-label="Rivals"></div>
   <div id="bodies" aria-hidden="true"></div>
@@ -100,16 +102,16 @@
   <div id="pops" aria-hidden="true"></div>
   <div id="phase" role="status" hidden></div>
   <p id="hint" role="status" hidden></p>
+  <div id="says" role="menu" aria-label="Say something" hidden></div>
   <div id="pulled" class="medal" hidden aria-hidden="true"></div>
   <div id="call" hidden aria-hidden="true"><i></i><b></b><span></span></div>
-  <div id="ring" hidden aria-hidden="true"><i class="spot"></i><i class="close"></i><svg class="i"><use href="#i-shield"/></svg><b></b></div>
   <div class="panel" id="deck">
     <div id="pips" aria-hidden="true"></div>
     <ol id="order" aria-label="Order of moves"></ol>
     <button id="sun" aria-label="Skybreak"><span class="rays"></span><span class="disc"><i></i><svg class="i"><use href="#i-dawn"/></svg></span><b></b></button>
     <div id="chips"></div>
     <div id="moves" role="group" aria-label="Moves"></div>
-    <div id="last"><button id="guardBtn" aria-pressed="false"><svg class="i"><use href="#i-shield"/></svg><span><b>Guard</b><span>+1 energy next</span></span></button><button id="goBtn" class="go wait">Fight</button></div>
+    <div id="last"><button id="guardBtn" aria-pressed="false"><svg class="i"><use href="#i-shield"/></svg><span><b>Guard</b><span>+1 energy next</span></span></button><button id="goBtn" class="go wait">Fight</button><div id="clockTag" role="timer" hidden></div></div>
   </div>
 </section>
 
@@ -122,6 +124,8 @@
 <p id="quicker" hidden>Tap to skip</p>
 <div id="veil" hidden></div>
 <div id="gone" role="alert" hidden><div><h2></h2><p></p><button class="go" id="goneBtn" hidden>Reload the game</button></div></div>
+
+<div id="notes" role="log" aria-live="polite"></div>
 
 <div id="shade" hidden><div id="card" role="dialog" aria-modal="true"></div></div>
 

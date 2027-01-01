@@ -9,8 +9,17 @@
      play    the moves happen one at a time: yours in the order you
              picked them, then the rivals' from left to right
      close   burns and healing tick, and old effects run out
-   While a blow is on its way, one tap at the right moment makes it
-   stronger, or softens it when it is meant for you.
+
+   duel      both sides are played by people. Then everything that holds
+             for one side holds for the other: nobody shows a plan, a
+             Skybreak comes at once, and who moves first changes from
+             turn to turn.
+   seed      everybody who plays the same fight has the same luck. All
+             of them work it out for themselves and come to the same
+             end, so only what was picked has to travel (see party.js).
+   flip      every player sees their own team as side 0. For this one
+             that is the other way round than for whoever started the
+             party, so wherever the order matters, all goes by theirs.
 ------------------------------------------------------------------- */
 const RULES = {
   energy: 6,                                   // what your team shares each turn
@@ -19,12 +28,13 @@ const RULES = {
   guard: 0.3,                                  // how much of a hit gets through a guard
   save: 1,                                     // energy that every guard keeps for the next turn
   most: 0.6,                                   // one move of a rival never takes more than this much of somebody's full health. Only a Skybreak can, and that one is announced
+  second: 1,                                   // between two players, whoever moves second has this much more energy in the first turn
   slow: [1],                                   // the rivals have this much less energy in the first turns,
   crowd: [1, 2],                               // and no more than this many of them go for the same fighter.
   first: 0.25,                                 // Nobody falls in the first turn: this much of the health they came with is safe
   seen: 0.5,                                   // the same move as last turn: the other side has seen it coming
   fallen: 30, stand: 100,                      // how far the sun rises for a team that loses a fighter, and for the last one standing
-  tap: { ahead: 0.78, good: 0.16, best: 0.065, late: 0.11, hit: [1, 1.08, 1.2], block: [1, 0.85, 0.65] }, // one tap for every blow: how early it counts, how exact it has to be, and what it is worth
+  given: [1.07, 0.86],                         // against the computer your own blows land a little better than on paper, and theirs a little worse. Between players nobody is given anything
   reactGauge: 11, recover: 0.34, home: 0.80, /* home: whoever ran up to a rival takes this long to jump back */
   pace: { move: 0.66, film: 0.94, noon: 0.90 }, // how fast the story runs while moves play. All times here are story time; the player's own speed button comes on top
   again: 0.82,                                 // the second time a fighter uses the same big move, it starts a little faster
@@ -39,20 +49,23 @@ const RULES = {
   noon: { power: 1.7, hits: [4.20, 5.10, 7.42], end: 9.3 },
 };
 const NOON = { key: 'noon', name: 'High noon', target: 'one', power: RULES.noon.power, hits: [0], text: 'All three strike together.' };
+/* a row of chances that only depends on where it starts */
+const dice = seed => { let a = seed | 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }, square = x => x * x;
 const GUARD = { key: 'guard', name: 'Guard', cost: 0, target: 'self', text: 'Takes a third of the damage, and keeps 1 energy for next turn.' };
 
 /* of several marks the loudest goes off; and what only its owner can use is lost when it is taken */
 const LOUD = ['tide', 'grove', 'kiln', 'stone', 'storm', 'dusk', 'gale', 'prism'], OWNED = { taunt: 1, shell: 1, parry: 1, stop: 1, twin: 1, points: 1 };
 
 class Battle {
-  constructor({ allies, rivals, round, auto = false, rng = Math.random, on = () => {}, boons = {}, health = null, tapping = true, script = null, kit = null }) {
-    Object.assign(this, { round, rng, on, boons, tapping, script, time: 0, turn: 0, phase: 'new', wait: 0, half: 0, queue: [], cur: null, now: null, rest: 0, todo: null, cine: null, over: null, struck: new Map() });
+  constructor({ allies, rivals, round, auto = false, rng = Math.random, on = () => {}, boons = {}, health = null, script = null, kit = null, kits = null, duel = false, seed = null, flip = false, lead = 0, shared = false }) {
+    Object.assign(this, { round, rng, on, boons, script, duel, flip, lead, shared, time: 0, turn: 0, phase: 'new', wait: 0, half: 0, queue: [], cur: null, now: null, rest: 0, todo: null, cine: null, over: null, struck: new Map() });
+    if (seed !== null) { this.seed = seed | 0; this.luck = dice(this.seed); this.rng = () => this.luck(); }
     this.sky = { world: round.home, t: Infinity };
     const side = (i, energy, auto) => ({ i, base: energy, energy, full: energy, extra: 0, gauge: 0, auto, sun: null, last: null, pet: null, picks: [] });
-    this.sides = [side(0, RULES.energy + this.boon('breath'), auto), side(1, round.energy, true)]; this.sides[0].gauge = Math.min(90, 35 * this.boon('early'));
+    this.sides = [side(0, RULES.energy + this.boon('breath'), auto), side(1, round.energy, !duel)]; this.sides[0].gauge = Math.min(90, 35 * this.boon('early'));
     const make = (id, side, slot) => {
-      const f = side ? (round.forms && round.forms[slot] ? { ...FIGHTERS[id], [FIGHTERS[id].slot]: FIGHTERS[id][FIGHTERS[id].second] } : FIGHTERS[id]) : (kit && kit(id)) || FIGHTERS[id], r = side ? round : { hp: 1, atk: 1 }; // kit: what a fighter has become since the story began
-      const boss = side && r.boss && r.boss.at === slot ? r.boss : null, maxHp = Math.round(f.hp * r.hp * (boss ? boss.hp : 1) * (side ? 1 : 1 + 0.12 * this.boon('stout')));
+      const f = kits && kits[side] ? kits[side][slot] : side ? (round.forms && round.forms[slot] ? { ...FIGHTERS[id], [FIGHTERS[id].slot]: FIGHTERS[id][FIGHTERS[id].second] } : FIGHTERS[id]) : (kit && kit(id)) || FIGHTERS[id], r = side || duel ? round : { hp: 1, atk: 1 }; // kit: what a fighter has become since the story began; kits: the same, for both sides
+      const boss = side && !duel && r.boss && r.boss.at === slot ? r.boss : null, maxHp = Math.round(f.hp * r.hp * (boss ? boss.hp : 1) * (side ? 1 : 1 + 0.12 * this.boon('stout')));
       return {
         key: side + '-' + slot, id, f, side, slot, world: f.world, maxHp, hp: side || !health ? maxHp : Math.max(1, Math.round(maxHp * health[id])), safe: 0, atk: f.atk * r.atk * (boss ? boss.atk : 1), boss: !!boss, last: '', hurtNow: 0, hurtLast: 0, lostNow: 0, lostLast: 0,
         shield: 0, shieldT: 0, shieldNew: false, guard: false, mods: [], marks: {}, uses: { skill: f.skill.uses || Infinity }, did: {},
@@ -60,8 +73,9 @@ class Battle {
       };
     };
     if (round.twist === 'wind') for (const s of this.sides) { s.base++; s.energy++; s.full++; } // the weather of a place holds for both sides (see TWISTS in growth.js)
-    this.units = [...allies.map((id, i) => make(id, 0, i)), ...rivals.map((id, i) => make(id, 1, i))]; for (const u of this.units) u.safe = u.side ? 0 : u.hp * RULES.first;
-    this.stats = { reacts: 0, interrupts: 0, skybreaks: 0, noons: 0, best: 0, blocks: 0, weak: 0, fallen: 0, guards: 0, stale: 0 };
+    this.units = [...allies.map((id, i) => make(id, 0, i)), ...rivals.map((id, i) => make(id, 1, i))]; for (const u of this.units) u.safe = u.side && !duel ? 0 : u.hp * RULES.first;
+    this.all = flip ? [...this.live(1), ...this.live(0)] : this.units; // the order in which everybody is asked, the same for all who play
+    this.stats = { reacts: 0, interrupts: 0, skybreaks: 0, noons: 0, weak: 0, fallen: 0, guards: 0, skills: 0, together: 0, stale: 0, down: 0 };
   }
 
   /* ---- questions ---- */
@@ -115,7 +129,7 @@ class Battle {
     const mv = key === 'guard' ? GUARD : u.f[key], s = this.sides[u.side], t = this.aim(u, mv, target), old = u.pick;
     if (mv.target === 'one' && !t) return 'out';
     if (old) this.back(old); // changed their mind: the first pick is paid back and the new one keeps its place
-    const o = { u, key, mv, target: t, cost: key === 'sky' ? 0 : mv.cost, state: 'wait', gather: !!u.side && key === 'sky' };
+    const o = { u, key, mv, target: t, cost: key === 'sky' ? 0 : mv.cost, state: 'wait', gather: !!u.side && !this.duel && key === 'sky' };
     if (key === 'sky') s.sun = u; else { s.energy -= o.cost; if (key === 'skill') u.uses.skill--; }
     if (old) s.picks[s.picks.indexOf(old)] = o; else s.picks.push(o);
     u.pick = o;
@@ -123,12 +137,14 @@ class Battle {
     return 'ok';
   }
   back(o) { const s = this.sides[o.u.side]; s.energy += o.cost; if (o.key === 'skill') o.u.uses.skill++; if (s.sun === o.u) s.sun = null; }
+  /* a pick is taken back, and nothing takes its place */
+  drop(u) { const o = u.pick, s = this.sides[u.side]; if (!o || this.phase !== 'pick') return; this.back(o); s.picks.splice(s.picks.indexOf(o), 1); u.pick = null; this.on('unpick', { u, o }); }
   /* the same move, another rival */
   point(u, target) { const o = u.pick; if (this.phase !== 'pick' || !o || o.mv.target !== 'one') return false; o.target = this.aim(u, o.mv, target); this.on('pick', { o, old: o }); return true; }
   /* your team is ready; anyone without a move guards */
   go() {
     if (this.phase !== 'pick' || this.over) return false;
-    for (const u of this.due()) this.pick(u, 'guard');
+    for (const s of this.duel ? [0, 1] : [0]) for (const u of this.due(s)) this.pick(u, 'guard');
     this.begin(); return true;
   }
   /* the rivals decide at the start of the turn, before you do, and stick to it */
@@ -141,24 +157,26 @@ class Battle {
   }
 
   /* ---- step 3: one move after another ---- */
+  /* whose moves come first: yours, against the computer. Two players take turns at it */
+  opener(turn = this.turn) { return this.duel ? (turn + this.lead + 1) % 2 : 0; }
   begin() {
-    this.phase = 'play'; this.half = 0; this.cur = null;
-    this.queue = [...this.sides[0].picks, ...this.sides[1].picks.sort((a, b) => a.u.slot - b.u.slot)];
+    this.phase = 'play'; this.half = 0; this.cur = null; const a = this.opener(); if (!this.duel) this.sides[1].picks.sort((p, q) => p.u.slot - q.u.slot);
+    this.queue = [...this.sides[a].picks, ...this.sides[1 - a].picks];
     for (const o of this.queue) if (o.key === 'guard') { if (!o.u.side) this.stats.guards++; o.u.guard = o.u.moved = true; o.state = 'done'; this.on('guard', { u: o.u }); if (this.round.twist === 'breath') this.mod(o.u, { m: 'lift', v: 0.4, t: 1, src: o.u, by: '' }); } // guards go up before anyone moves
-    this.rest = this.queue.some(o => !o.u.side && o.state === 'wait') ? RULES.show.side : 0.3;
-    this.on('phase', { phase: 'play' });
+    this.rest = this.queue.some(o => o.u.side === a && o.state === 'wait') ? RULES.show.side : 0.3;
+    this.on('phase', { phase: 'play', side: a });
   }
   next() {
-    const was = this.cur; this.cur = null;
+    const was = this.cur, a = this.opener(); this.cur = null;
     if (was) {
       if (was.state === 'now') was.state = 'done';
       if (was.fast && !was.u.ko && !was.u.stun && this.foes(was.u).length) this.queue.unshift({ u: was.u, key: 'quick', mv: { ...was.u.f.quick, power: was.u.f.quick.power * 0.8, free: true }, target: was.target, cost: 0, state: 'wait', extra: true });
     }
     for (;;) {
       const o = this.queue[0];
-      if (!this.half && (!o || o.u.side)) { this.half = 1; const t = this.noonReady(); if (t) return this.openNoon(t); }
-      if (this.half === 1 && this.queue.some(q => !q.u.ko && q.state === 'wait')) { this.half = 2; this.rest = RULES.show.side; this.on('phase', { phase: 'theirs' }); return; } // your team is done, now the rivals
-      if (!o) return this.close();
+      if (!this.half && (!o || o.u.side !== a)) { this.half = 1; const t = this.noonReady(a); if (t) return this.openNoon(t, a); }
+      if (this.half === 1 && this.queue.some(q => !q.u.ko && q.state === 'wait')) { this.half = 2; this.rest = RULES.show.side; this.on('phase', { phase: 'theirs', side: 1 - a }); return; } // one team is done, now the other
+      if (!o) { if (this.duel && this.half < 3) { this.half = 3; const t = this.noonReady(1 - a); if (t) return this.openNoon(t, 1 - a); } return this.close(); }
       this.queue.shift(); const u = o.u;
       if (u.ko || o.state === 'done') continue;
       u.moved = true;
@@ -182,25 +200,11 @@ class Battle {
     if (key === 'skill' && !mv0.echo && !mv0.encore) this.sides[u.side].last = { id: u.id, mv: mv0 }; if ((key === 'quick' || key === 'strong') && !u.f.skill.encore && !(this.cur && this.cur.extra)) this.sides[u.side].hit = { id: u.id, key, mv: mv0 };
     if (mv0.patience && key === 'strong') u.loosed = this.turn;
     const hits = mv.hits || [0.05];
-    if (key === 'sky') { const s = this.sides[u.side]; if (!u.side) s.gauge = this.moon(); s.sun = null; u.act = null; this.openCine(u, mv, t); return; }
+    if (key === 'sky') { const s = this.sides[u.side]; if (!u.side || this.duel) s.gauge = this.moon(); s.sun = null; u.act = null; this.openCine(u, mv, t); return; }
     const first = !u.did[key] || key === 'quick'; u.did[key] = (u.did[key] || 0) + 1; const extra = !!(this.cur && this.cur.extra), twin = mv.power && (key === 'quick' || key === 'strong') ? this.sum(u, 'twin') : 0;
-    u.act = this.now = { u, mv, key, form: mv.as ? key : mv.form || key, target: t, phase: 'wind', t: 0, first, wind: mv.wind * (first ? 1 : RULES.again), hit: 0, felt: 0, strike: hits[hits.length - 1] + (mv.hold || 0) + (RULES.after[key] || 0.5) + (twin ? RULES.twin + 0.1 : 0), twin, did: twin ? new Map() : null, recover: Math.max(mv.rec || RULES.recover, mv.style === 'melee' ? RULES.home : 0), other: mv.cross && t ? this.partner(u, t) : null, stale: !extra && this.stale(u, key), grade: this.tapping === false && !this.sides[0].auto ? 1 : 0, felt1: [] };
-    this.ring = mv.power && (mv.target === 'all' || (t && t.side !== u.side)) ? { act: u.act, due: this.time + u.act.wind + hits[0], done: this.tapping === false || this.sides[0].auto } : null;
-    if (u.act.stale && !u.side && mv.power) this.stats.stale++; this.on('act', { u, act: u.act, ring: this.ring });
+    u.act = this.now = { u, mv, key, form: mv.as ? key : mv.form || key, target: t, phase: 'wind', t: 0, first, wind: mv.wind * (first ? 1 : RULES.again), hit: 0, felt: 0, strike: hits[hits.length - 1] + (mv.hold || 0) + (RULES.after[key] || 0.5) + (twin ? RULES.twin + 0.1 : 0), twin, did: twin ? new Map() : null, recover: Math.max(mv.rec || RULES.recover, mv.style === 'melee' ? RULES.home : 0), other: mv.cross && t ? this.partner(u, t) : null, stale: !extra && this.stale(u, key) };
+    if (!u.side) { if (key === 'skill') this.stats.skills++; if (u.act.stale && mv.power) this.stats.stale++; } this.on('act', { u, act: u.act });
   }
-  /* One tap for every blow, as it lands: yours get stronger, theirs get softer. late: seconds since the last update.
-     2 exact, 1 good, 0 missed, -1 there was nothing to tap for */
-  tap(late = 0) {
-    const r = this.ring, T = RULES.tap; if (!r || r.done || this.cine || this.over) return -1;
-    const d = this.time + late - r.due, w = 1 + 0.4 * this.boon('eye'); if (d < -T.ahead || d > T.late * w) return -1;
-    const a = r.act, mine = !a.u.side, g = Math.abs(d) <= T.best * w ? 2 : d >= -T.good * w ? 1 : 0; r.done = true; a.grade = g; if (g === 2) this.stats[mine ? 'best' : 'blocks']++;
-    this.on('tap', { act: a, u: a.u, g, mine, d });
-    if (g) for (const x of a.felt1) { // it had just landed: the rest is settled now
-      if (x.t.ko) continue; if (mine) this.hurt(x.t, x.dmg * (this.edge(g) - 1), a.u, { mv: a.mv, more: true }); else { const v = Math.min(x.t.maxHp - x.t.hp, x.took * (1 - T.block[g])); x.t.hp += v; x.t.taken -= v; this.on('spared', { u: x.t, v }); }
-    }
-    a.felt1 = []; this.check(); return g;
-  }
-  edge(g) { return RULES.tap.hit[g] + (g === 2 ? 0.12 * this.boon('eye') : 0); }
   /* some moves are only decided as they are played: what is copied, and what luck brings */
   settle(u, mv, t) {
     if (mv.copy && t) { // the rival's own big move, at a strength that is fair for the price
@@ -227,17 +231,17 @@ class Battle {
     this.cine = { u, mv, target, t: 0, flipped: false, hit: 0, size: mv.luck === 'waves' ? [0.5, 1, 1.6].sort(() => this.rng() - 0.5) : null }; this.now = null;
     this.on('cine', this.cine);
   }
-  /* the sun is full, nobody has taken it, and all three of your fighters hit the same rival this turn: they share it */
-  noonReady() { const us = this.live(0); return this.sides[0].gauge >= 100 && !this.sides[0].picks.some(o => o.key === 'sky') && us.length === 3 && us.every(u => u.stun <= 0) ? this.live(1).filter(t => (this.struck.get(t) || { size: 0 }).size === 3).sort((a, b) => b.hp - a.hp)[0] || null : null; }
-  openNoon(t) {
-    const us = this.sides[0].picks.map(o => o.u); this.stats.noons++; this.sides[0].gauge = this.moon(); for (const u of us) u.act = null; this.now = null;
+  /* the sun is full, nobody has taken it, and all three fighters of a side hit the same rival this turn: they share it */
+  noonReady(s) { const us = this.live(s); return this.sides[s].gauge >= 100 && !this.sides[s].picks.some(o => o.key === 'sky') && us.length === 3 && us.every(u => u.stun <= 0) ? this.live(1 - s).filter(t => (this.struck.get(t) || { size: 0 }).size === 3).sort((a, b) => b.hp - a.hp)[0] || null : null; }
+  openNoon(t, s = 0) {
+    const us = this.sides[s].picks.map(o => o.u); if (!s) this.stats.noons++; this.sides[s].gauge = this.moon(); for (const u of us) u.act = null; this.now = null;
     this.cine = { noon: true, us, u: us[2], mv: NOON, target: t, t: 0, hit: 0 }; this.on('cine', this.cine);
   }
 
   /* ---- the turn ends, the next one begins ---- */
   close() {
     this.phase = 'close'; this.now = null; let busy = 0.15;
-    for (const u of this.units) for (const m of [...u.mods]) { // healing and burns
+    for (const u of this.all) for (const m of [...u.mods]) { // healing and burns
       if (u.ko) break;
       if (m.m === 'regen' && u.hp < u.maxHp) { this.heal(u, u.maxHp * m.v, m.src); busy = Math.max(busy, 0.95); }
       if (m.m === 'burn' || m.m === 'poison') { this.hurt(u, m.v, m.src, { burn: true, by: m.m }); busy = Math.max(busy, 0.95); }
@@ -248,10 +252,10 @@ class Battle {
       if (m.m === 'shell' && m.t <= 1 && !m.fresh) { const v = (u.held || 0) * m.v; u.held = 0; if (v > 1) { this.on('shell', { u, v }); for (const x of this.foes(u)) this.hurt(x, v * this.type(u.world, x.world), u, { burn: true, by: 'shell' }); u.shield = 0; busy = Math.max(busy, 1.7); } } // what the water has held back goes over the rivals
       if (m.m === 'bomb' && m.t <= 1 && !m.fresh) { this.on('bomb', { u, m }); this.hurt(u, m.v, m.src, { burn: true, by: 'bomb' }); for (const x of this.live(u.side)) if (x !== u) this.hurt(x, m.v * 0.35, m.src, { burn: true, by: 'bomb', far: true }); busy = Math.max(busy, 1.5); }
     }
-    if (this.round.twist === 'heat') { for (const u of this.units) if (!u.ko && u.hp > 1) this.hurt(u, Math.min(u.hp - 1, u.maxHp * 0.03), null, { burn: true, by: 'burn', heat: true }); busy = Math.max(busy, 0.95); }
-    if (this.round.twist === 'closing') for (const u of this.units) if (!u.ko && u.lostNow > 1) { this.heal(u, u.lostNow * 0.25, u); busy = Math.max(busy, 0.95); }
+    if (this.round.twist === 'heat') { for (const u of this.all) if (!u.ko && u.hp > 1) this.hurt(u, Math.min(u.hp - 1, u.maxHp * 0.03), null, { burn: true, by: 'burn', heat: true }); busy = Math.max(busy, 0.95); }
+    if (this.round.twist === 'closing') for (const u of this.all) if (!u.ko && u.lostNow > 1) { this.heal(u, u.lostNow * 0.25, u); busy = Math.max(busy, 0.95); }
     this.check(); if (this.over) return; if (this.round.twist === 'bloom') { this.gain(0, 7); this.gain(1, 7); }
-    for (const u of this.units) {
+    for (const u of this.all) {
       if (u.ko) continue; if (u.guard) { this.sides[u.side].extra += RULES.save; if (!u.side && this.boon('second')) this.heal(u, u.maxHp * 0.07 * this.boon('second'), u); } u.guard = false; u.lostLast = u.lostNow; u.lostNow = 0; u.last = u.pick && u.pick.state === 'done' ? u.pick.key : ''; u.hurtLast = u.hurtNow; u.hurtNow = 0;
       for (const m of u.mods) if (m.fresh) m.fresh = false; else m.t--;
       u.mods = u.mods.filter(m => m.t > 0);
@@ -265,11 +269,12 @@ class Battle {
     this.on('phase', { phase: 'close' });
   }
   open() {
-    this.turn++; this.phase = 'pick'; this.half = 0; this.queue = []; this.cur = null; this.todo = null; this.struck.clear(); this.wait = 0.4;
-    for (const s of this.sides) { s.energy = s.full = Math.max(2, s.base + s.extra - ((s.i && RULES.slow[this.turn - 1]) || 0)); s.extra = 0; s.picks = []; s.sun = null; }
-    for (const u of this.units) { u.pick = null; u.moved = false; }
-    if (this.turn === 1 && this.round.twist === 'walls') for (const u of this.units) { u.shield = u.maxHp * 0.15; u.shieldT = u.shieldN = 3; u.shieldBy = u.id; u.shieldNew = false; this.on('shield', { u }); }
-    this.on('turn', { n: this.turn }); this.plan();
+    this.turn++; if (this.seed !== undefined) this.luck = dice(Math.imul(this.turn, 0x9E3779B1) ^ this.seed); this.phase = 'pick'; this.half = 0; this.queue = []; this.cur = null; this.todo = null; this.struck.clear(); this.wait = 0.4;
+    for (const s of this.sides) { s.energy = s.full = Math.max(2, s.base + s.extra - ((s.i && !this.duel && RULES.slow[this.turn - 1]) || 0) + (this.duel && this.turn === 1 && s.i !== this.opener() ? RULES.second : 0)); s.extra = 0; s.picks = []; s.sun = null; }
+    for (const u of this.all) { u.pick = null; u.moved = false; }
+    if (this.turn === 1 && this.round.twist === 'walls') for (const u of this.all) { u.shield = u.maxHp * 0.15; u.shieldT = u.shieldN = 3; u.shieldBy = u.id; u.shieldNew = false; this.on('shield', { u }); }
+    if (this.shared) this.atStart = this.digest(); // how the turn begins, for everybody who plays it
+    this.on('turn', { n: this.turn }); if (!this.duel) this.plan();
   }
 
   /* ---- clock ---- */
@@ -277,9 +282,9 @@ class Battle {
     if (this.over) return;
     if (this.cine) return this.runCine(dt);
     this.time += dt;
-    for (const u of this.units) { if (!u.ko && u.act) this.tick(u, dt); if (this.cine || this.over) return; }
+    for (const u of this.all) { if (!u.ko && u.act) this.tick(u, dt); if (this.cine || this.over) return; }
     if (this.phase === 'new') return this.open();
-    if (this.phase === 'pick') { if (this.sides[0].auto || !this.live(0).some(u => u.stun <= 0)) this.alone(dt); return; }
+    if (this.phase === 'pick') { if (this.shared) return; /* party.js says when everybody is ready */ if (this.sides[0].auto || !this.live(0).some(u => u.stun <= 0)) this.alone(dt); return; }
     if (this.phase === 'close') { if ((this.wait -= dt) <= 0) this.open(); return; }
     if (this.now && this.now.pet) { this.butting(dt); if (this.over) return; } else if (this.now && this.now.u.act !== this.now) { this.now = null; this.rest = Math.max(this.rest, 0.3); }
     if (!this.now && (this.rest -= dt) <= 0) this.next();
@@ -337,7 +342,7 @@ class Battle {
   barred(u, t, mv, n) {
     const p = this.sum(t, 'parry'), how = p > 0 ? 'parry' : 'stop', last = n >= (mv.hits || [0]).length - 1; if (n === 0) this.on('parry', { u: t, by: u, how, mv }); if (!last) return 0; t.mods = t.mods.filter(m => m.m !== how); this.on('parried', { u: t, by: u, how, mv });
     if (how === 'stop') { this.apply(t, { k: 'dispel', to: 'target' }, u, 0, null); if (!u.ko) this.mod(u, { m: 'bound', v: 1, t: 1, src: t, by: 'kiran.skill2' }); return 0; }
-    const type = this.type(t.world, u.world); if (!u.ko) this.hurt(u, t.atk * RULES.force * p * type * Math.max(0.4, 1 + this.sum(t, 'atk')) * (t.side ? 0.8 : 1), t, { back: 'parry', type }); if (!u.ko) this.mark(u, t.world); return 0;
+    const type = this.type(t.world, u.world); if (!u.ko) this.hurt(u, t.atk * RULES.force * p * type * Math.max(0.4, 1 + this.sum(t, 'atk')) * (t.side && !this.duel ? 0.8 : 1), t, { back: 'parry', type }); if (!u.ko) this.mark(u, t.world); return 0;
   }
 
   /* at the last moment a single blow can be sent down another track, or be caught by the ram */
@@ -393,12 +398,12 @@ class Battle {
     const guard = Math.max(0.35, 1 - this.sum(t, 'def'));
     const ward = mv.pierce ? 0 : this.sum(t, 'ward'); if (ward > 0) { if (n === 0) this.on('warded', { u: t, by: u }); if (last) t.mods = t.mods.filter(m => m.m !== 'ward'); } // a disc of glass takes one attack
     const rage = (mv.rage ? 1 + mv.rage * (1 - u.hp / u.maxHp) * 0.72 : 1) * (mv.grudge ? 1 + mv.grudge * Math.min(5, u.grudge) : 1) * (mv.carve ? 1 + mv.carve * Math.min(4, u.carved[t.key] || 0) : 1) * (mv.braced && u.shield > 0 ? 1 + mv.braced : 1) * (mv.spare ? 1 + mv.spare * Math.min(4, Math.max(0, this.sides[u.side].energy)) : 1) * (mv.fresh && (n === 0 ? unmet : u.meet) ? 1 + mv.fresh : 1) * this.scent(t, mv);
-    const sky = this.sky.world === u.world ? RULES.skyBonus : 1, act = mv.key !== 'ram' && this.blow && this.blow.u === u ? this.blow : null, g = act ? act.grade : 0;
+    const sky = this.sky.world === u.world ? RULES.skyBonus : 1, act = mv.key !== 'ram' && this.blow && this.blow.u === u ? this.blow : null;
     let dmg = u.atk * RULES.force * mv.power * type * sky * own * guard * (1 - ward) * rage * (act && act.stale ? this.dull(u.side) : 1) * this.gift(u, t, mv) * this.bite(t, mv, n) * (0.96 + this.rng() * 0.08);
-    if (u.side && act && act.key !== 'sky') dmg = Math.min(dmg, t.maxHp * RULES.most / mv.hits.length);
-    if (g) dmg *= u.side ? RULES.tap.block[g] : this.edge(g);
-    if (u.side === 0 && t.side === 1 && mv.key !== 'ram' && mv.key !== 'noon') { if (!this.struck.has(t)) this.struck.set(t, new Set()); this.struck.get(t).add(u); }
-    const was = t.hp, did = this.hurt(t, dmg, u, { type, mv, g, stale: !!(act && act.stale), pierce: mv.pierce }); if (act && act.did) act.did.set(t, (act.did.get(t) || 0) + did); if (mv.grudge && last) u.grudge = 0; if (n === 0 && t.f.strong.grudge && !t.ko) t.grudge = Math.min(5, t.grudge + 1); if (u.f.strong.carve && last && mv.key !== 'ram' && mv.key !== 'noon') u.carved[t.key] = (u.carved[t.key] || 0) + 1; if (act && n === 0 && !g && this.ring && this.ring.act === act && !this.ring.done) act.felt1.push({ t, dmg, took: was - t.hp }); if (type > 1 && !u.side) this.stats.weak++;
+    if ((u.side || this.duel) && act && act.key !== 'sky') dmg = Math.min(dmg, t.maxHp * RULES.most / mv.hits.length);
+    if (act && !this.duel) dmg *= RULES.given[u.side];
+    if (u.side !== t.side && (this.duel || !u.side) && mv.key !== 'ram' && mv.key !== 'noon') { if (!this.struck.has(t)) this.struck.set(t, new Set()); const S = this.struck.get(t); if (!u.side && S.size === 2 && !S.has(u)) this.stats.together++; S.add(u); }
+    const was = t.hp, did = this.hurt(t, dmg, u, { type, mv, stale: !!(act && act.stale), pierce: mv.pierce }); if (act && act.did) act.did.set(t, (act.did.get(t) || 0) + did); if (mv.grudge && last) u.grudge = 0; if (n === 0 && t.f.strong.grudge && !t.ko) t.grudge = Math.min(5, t.grudge + 1); if (u.f.strong.carve && last && mv.key !== 'ram' && mv.key !== 'noon') u.carved[t.key] = (u.carved[t.key] || 0) + 1; if (type > 1 && !u.side) this.stats.weak++;
     this.gain(u.side, mv.key === 'sky' ? 0 : (mv.key === 'quick' ? 11 : mv.key === 'noon' || mv.key === 'ram' ? 2 : 14) / (mv.hits.length * (mv.target === 'all' ? 2 : 1)) + (type > 1 ? 4 : 0));
     if (!t.ko) this.gain(t.side, 4.4);
     if (off && !t.ko) this.react(u, t, off);
@@ -413,7 +418,7 @@ class Battle {
   /* whoever is hit may give some of it back: an ice wall returns a share, and a fighter set in stone strikes back */
   answer(u, t, mv, felt, last) {
     const th = this.sum(t, 'thorns'), c = this.sum(t, 'counter'); if (th > 0 && felt > 1) this.hurt(u, felt * th, t, { back: 'thorns' });
-    if (c > 0 && last && mv.target === 'one' && !mv.far && !t.ko && t.stun <= 0 && !u.ko) { this.on('counter', { u: t, t: u }); this.hurt(u, t.atk * RULES.force * c * this.type(t.world, u.world) * Math.max(0.4, 1 + this.sum(t, 'atk')) * (t.side ? 0.8 : 1), t, { back: 'counter', type: this.type(t.world, u.world) }); }
+    if (c > 0 && last && mv.target === 'one' && !mv.far && !t.ko && t.stun <= 0 && !u.ko) { this.on('counter', { u: t, t: u }); this.hurt(u, t.atk * RULES.force * c * this.type(t.world, u.world) * Math.max(0.4, 1 + this.sum(t, 'atk')) * (t.side && !this.duel ? 0.8 : 1), t, { back: 'counter', type: this.type(t.world, u.world) }); }
   }
   /* some blows go by how the other one is doing: heavier on whoever stands tall, or sharper on whoever is already hurt */
   scent(t, mv) { return (mv.weigh ? 1 + mv.weigh * t.hp / t.maxHp : 1) * (mv.prey && t.hp < t.maxHp * 0.5 ? 1 + mv.prey : 1); }
@@ -421,7 +426,7 @@ class Battle {
   /* what boons from a climb add to a blow */
   gift(u, t, mv) {
     if (u.side) return Math.max(0.5, 1 - 0.09 * this.boon('skin'));
-    return (1 + 0.16 * (mv.key === 'strong' ? this.boon('edge') : 0)) * (1 + 0.32 * (mv.key === 'quick' ? this.boon('hands') : 0)) * (1 + 0.14 * this.boon(u.world)) * (1 + 0.12 * (this.type(u.world, t.world) > 1 ? this.boon('nerve') : 0)) * (1 + 0.2 * (mv.key === 'sky' || mv.key === 'noon' ? this.boon('blaze') : 0));
+    return (1 + 0.16 * (mv.key === 'strong' ? this.boon('edge') : 0)) * (1 + 0.32 * (mv.key === 'quick' ? this.boon('hands') : 0)) * (1 + 0.14 * this.boon(u.world)) * (1 + 0.12 * (this.type(u.world, t.world) > 1 ? this.boon('nerve') : 0)) * (1 + 0.20 * (t.hp < t.maxHp * 0.5 ? this.boon('eye') : 0)) * (1 + 0.2 * (mv.key === 'sky' || mv.key === 'noon' ? this.boon('blaze') : 0));
   }
 
   mark(t, world) { t.marks[world] = RULES.markTurns + (t.side ? this.boon('memory') : 0) + (this.round.twist === 'slack' ? 2 : 0); this.on('mark', { u: t, world }); }
@@ -545,7 +550,7 @@ class Battle {
     if (t.hp <= 0) {
       if (this.sides[t.side].sun === t) this.sides[t.side].sun = null;
       t.ko = true; t.act = null; t.mods = []; t.marks = {}; t.shield = 0; t.stun = 0; t.sealed = false; t.guard = false;
-      this.fell = true; this.on('ko', { u: t, by: u }); const p = this.sides[t.side].pet; if (p && p.u === t) this.ramEnd(p, 'gone'); if (!t.side) this.stats.fallen++;
+      this.fell = true; this.on('ko', { u: t, by: u }); const p = this.sides[t.side].pet; if (p && p.u === t) this.ramEnd(p, 'gone'); if (!t.side) this.stats.fallen++; else if (!this.stats.down) this.stats.down = this.turn;
       const S = this.sides[t.side], left = this.live(t.side), full = S.gauge >= 100; // the others fight on under a higher sun, and the last one has all of it
       if (left.length) { S.gauge = Math.min(100, S.gauge + RULES.fallen); if (left.length === 1 && !S.stood) { S.stood = true; S.gauge = Math.max(S.gauge, RULES.stand); this.on('stand', { u: left[0] }); } if (!full && S.gauge >= 100) this.on('ready', { side: t.side }); if (!t.side && this.boon('comeback')) for (const x of left) this.heal(x, x.maxHp * 0.15 * this.boon('comeback'), x); }
     }
@@ -571,34 +576,43 @@ class Battle {
     if (this.over) return;
     const a = this.live(0).length, b = this.live(1).length;
     if (a && b) return;
-    this.over = a ? 'win' : 'lose'; this.queue = []; this.now = null;
-    this.on('over', { result: this.over });
+    this.end(a ? 'win' : b || !this.duel ? 'lose' : 'draw'); // two players can go down together
+  }
+  end(how) { if (this.over) return; this.over = how; this.queue = []; this.now = null; this.on('over', { result: how }); }
+
+  /* ---- played by several people ---- */
+  /* what the computer would do for these fighters, with the energy that is left */
+  advise(side, who) { const was = this.rng; this.rng = Math.random; const L = this.choose(side, who); this.rng = was; return L; }
+  /* a short word for how the fight stands. Everybody who plays it has to come to the same one */
+  digest() {
+    const r = v => Math.round((v || 0) * 100), T = [this.turn, this.over ? 1 : 0], S = this.flip ? [1, 0] : [0, 1]; for (const i of S) { const s = this.sides[i]; T.push(r(s.gauge), s.energy, s.extra, s.pet ? s.pet.t + '.' + s.pet.guard : ''); for (const u of this.units) if (u.side === i) T.push(u.id, r(u.hp), r(u.shield), u.shieldT, u.stun, u.ko ? 1 : 0, u.uses.skill === Infinity ? 'x' : u.uses.skill, u.last, r(u.held), u.grudge, u.mods.map(m => m.m + r(m.v) + '.' + m.t + '.' + r(m.sum)).join(), Object.keys(u.marks).sort().map(w => w + u.marks[w]).join()); }
+    const x = T.join('|'); let h = 0x811c9dc5; for (let i = 0; i < x.length; i++) h = Math.imul(h ^ x.charCodeAt(i), 16777619); return (h >>> 0).toString(36);
   }
 
   /* ---- looking ahead ---- */
-  /* the same moment once more, on its own, with average luck and nobody tapping */
+  /* the same moment once more, on its own, with average luck */
   copy() {
-    const c = Object.create(Battle.prototype), U = new Map(), O = new Map(); Object.assign(c, this, { on: () => {}, rng: () => 0.5, ghost: true, ring: null, blow: null, struck: new Map(), stats: { ...this.stats }, sky: { ...this.sky } });
+    const c = Object.create(Battle.prototype), U = new Map(), O = new Map(); Object.assign(c, this, { on: () => {}, rng: () => 0.5, ghost: true, blow: null, struck: new Map(), stats: { ...this.stats }, sky: { ...this.sky } });
     for (const u of this.units) U.set(u, { ...u, mods: u.mods.map(m => ({ ...m })), marks: { ...u.marks }, uses: { ...u.uses }, did: { ...u.did }, carved: { ...u.carved }, met: { ...u.met } });
     const to = u => (u && U.get(u)) || null, od = o => { if (!o) return null; if (!O.has(o)) O.set(o, { ...o, u: to(o.u), target: to(o.target) }); return O.get(o); };
-    c.units = this.units.map(to); for (const u of c.units) { u.pick = od(u.pick); u.mods.forEach(m => { m.src = to(m.src) || m.src; }); if (u.act) u.act = { ...u.act, u: to(u.act.u), target: to(u.act.target), other: to(u.act.other), felt1: [] }; }
-    c.sides = this.sides.map(s => ({ ...s, sun: to(s.sun), picks: s.picks.map(od), pet: s.pet ? { ...s.pet, u: to(s.pet.u) } : null })); c.queue = this.queue.map(od); return c;
+    c.units = this.units.map(to); for (const u of c.units) { u.pick = od(u.pick); u.mods.forEach(m => { m.src = to(m.src) || m.src; }); if (u.act) u.act = { ...u.act, u: to(u.act.u), target: to(u.act.target), other: to(u.act.other) }; } c.all = this.all.map(to);
+    c.sides = this.sides.map(s => ({ ...s, sun: to(s.sun), picks: s.picks.map(od), pet: s.pet ? { ...s.pet, u: to(s.pet.u) } : null })); c.queue = this.queue.map(od); if (this.duel) { c.sides[1].picks = []; for (const u of c.units) if (u.side) u.pick = null; } /* what the other player has picked is none of your business */ return c;
   }
   /* how this turn ends if all goes as it stands: health and falls, fighter by fighter */
   peek() {
-    if (this.phase !== 'pick' || this.over) return null; const c = this.copy(); c.sides[0].auto = false; c.tapping = false; c.stage = function (...a) { Battle.prototype.stage.apply(this, a); if (this.now) this.now.grade = 0; }; c.begin(); let k = 0; while (!c.over && c.phase === 'play' && k++ < 900) c.update(0.1); // whoever has no move yet just stands there
+    if (this.phase !== 'pick' || this.over) return null; const c = this.copy(); c.sides[0].auto = false; c.begin(); let k = 0; while (!c.over && c.phase === 'play' && k++ < 900) c.update(0.1); // whoever has no move yet just stands there
     return new Map(this.units.map((u, i) => [u, { hp: Math.round(c.units[i].hp), ko: c.units[i].ko, noon: c.stats.noons > this.stats.noons }]));
   }
   /* what one move does on its own: what each rival loses, and what the team gains */
   probe(u, key, target) {
-    const c = this.copy(), v = c.units[this.units.indexOf(u)], mv = key === 'guard' ? GUARD : u.f[key], t = target ? c.units[this.units.indexOf(target)] : null; c.sides[0].auto = false; c.tapping = false; c.stage = function (...a) { Battle.prototype.stage.apply(this, a); if (this.now) this.now.grade = 0; };
+    const c = this.copy(), v = c.units[this.units.indexOf(u)], mv = key === 'guard' ? GUARD : u.f[key], t = target ? c.units[this.units.indexOf(target)] : null; c.sides[0].auto = false;
     for (const x of c.units) if (!x.side) x.pick = null; const o = { u: v, key, mv, target: c.aim(v, mv, t), cost: 0, state: 'wait' }; v.pick = o; c.sides[0].picks = [o]; c.sides[1].picks = c.sides[1].picks.filter(p => p.key === 'guard'); c.close = function () { this.phase = 'end'; }; const was = c.units.map(x => x.hp); c.begin(); let k = 0; while (!c.over && c.phase === 'play' && k++ < 400) c.update(0.1);
     const out = { hit: new Map(), total: 0, heal: 0, late: 0 }, owed = x => x.mods.reduce((a, m) => a + (m.m === 'late' ? m.v : 0), 0); this.units.forEach((x, i) => { const d = was[i] - c.units[i].hp; if (x.side) out.late += Math.max(0, Math.round(owed(c.units[i]) - owed(x))); if (x.side) { if (d > 0.5) { out.hit.set(x, { v: Math.round(d), ko: c.units[i].ko }); out.total += d; } } else if (d < -0.5) out.heal -= d; }); out.total = Math.round(out.total); out.heal = Math.round(out.heal); return out;
   }
 
   /* ---- choosing: the rivals, and your team when Auto is on ---- */
-  choose(side) {
-    const s = this.sides[side], ready = this.live(side).find(u => this.charging(u) && u.stun <= 0), us = this.due(side), list = us.map(u => this.options(u, s)), crowd = side && this.live(0).length > 1 ? RULES.crowd[this.turn - 1] || 9 : 9; let best = { v: -1, got: [] };
+  choose(side, who = () => true) {
+    const s = this.sides[side], ready = this.live(side).find(u => this.charging(u) && u.stun <= 0), us = this.due(side).filter(who), list = us.map(u => this.options(u, s)), crowd = side && !this.duel && this.live(0).length > 1 ? RULES.crowd[this.turn - 1] || 9 : 9; let best = { v: -1, got: [] };
     const walk = (k, left, v, got, sun) => { // every combination the energy allows; the best total wins
       if (k === us.length) { if (v > best.v) best = { v, got: [...got] }; return; }
       for (const o of list[k]) if (o.cost <= left && !(o.key === 'sky' && sun) && !(crowd < 9 && o.target && got.filter(g => g.target === o.target).length >= crowd)) { got.push(o); walk(k + 1, left - o.cost, v + o.v, got, sun || o.key === 'sky'); got.pop(); }
@@ -607,7 +621,7 @@ class Battle {
     return [...(ready ? [{ u: ready, key: 'sky', target: ready.act.target, release: true }] : []), ...best.got].sort((a, b) => a.u.slot - b.u.slot);
   }
   options(u, s) {
-    const loose = u.side ? this.round.loose : 0.5, L = [{ u, key: 'guard', cost: 0, v: ((u.hp / u.maxHp < 0.35 ? 90 : 25) + u.hurtLast * (0.35 + this.rng() * 0.5) * (this.round.wary === undefined ? 1 : this.round.wary)) * (u.last === 'guard' ? 0.35 : 1) }]; // loose: how far from the best move a side may stray. Whoever was hit hard likes to guard next
+    const loose = u.side && !this.duel ? this.round.loose : 0.5, L = [{ u, key: 'guard', cost: 0, v: ((u.hp / u.maxHp < 0.35 ? 90 : 25) + u.hurtLast * (0.35 + this.rng() * 0.5) * (this.round.wary === undefined ? 1 : this.round.wary)) * (u.last === 'guard' ? 0.35 : 1) }]; // loose: how far from the best move a side may stray. Whoever was hit hard likes to guard next
     for (const key of ['quick', 'strong', 'skill', 'sky']) {
       if (key === 'sky' ? s.gauge < 100 : (key === 'skill' && u.uses.skill <= 0) || (key !== 'quick' && this.sum(u, 'bound') > 0)) continue;
       const mv = u.f[key], guard = this.taunter(1 - u.side);
@@ -652,11 +666,11 @@ class Battle {
       if (e.k === 'mod') {
         const who = { self: [u], team, target: t ? [t] : [], foes: this.foes(u), weak: [this.weakest(u.side)].filter(Boolean) }[e.to];
         const fresh = who.filter(x => !x.mods.some(m => m.m === e.m && Math.sign(m.v) === Math.sign(e.v) && m.t > 1));
-        for (const x of fresh) v += { seed: Math.min(x.maxHp - x.hp + 130, x.maxHp * e.v) * 0.88, root: 40 + 420 * A * Math.pow(1 - x.hp / x.maxHp, 2), due: team.length * 74 * A * e.v * 2, clear: team.reduce((a, y) => a + (this.type(y.world, x.world) < 1.5 ? y.atk * A * 0.62 : 0), 0) * 0.62, closes: 58 * A + u.maxHp * 0.10 * e.v * (u.side ? 1 : 1.2), ramp: blow(x) * 0.95, atk: blow(x) * Math.abs(e.v) * e.t * 0.75, haste: x.atk * A * 0.8 * e.t * 0.8, def: 200 * A * Math.abs(e.v) * e.t, leech: Math.min(x.maxHp - x.hp + 150, blow(x) * e.v * e.t) * 0.9, taunt: 45, points: 160 * A / who.length, twin: blow(x) * e.v * e.t * 0.8, parry: 45 * A + x.atk * A * e.v * 0.7, stop: 150 * A, late: u.atk * A * e.v * 0.92 * this.type(u.world, x.world), lock: 60 + 190 * A * (1.2 - x.hp / x.maxHp), burn: u.atk * A * e.v * e.t * 0.9, poison: u.atk * A * e.v * e.t * 0.9, bomb: u.atk * A * e.v * (0.85 + 0.25 * (this.foes(u).length - 1)), thorns: 34 * A, counter: 130 * A, straw: 60 + 330 * A * Math.pow(1 - x.hp / x.maxHp, 2), aloft: 110 * A, lift: blow(x) * e.v * 0.8, ward: 95 * A * e.v, shell: 70 * A * e.v, bound: blow(x) * (x.pick && x.pick.state === 'wait' && (x.pick.key === 'strong' || x.pick.key === 'skill') ? 0.6 : 0.34), regen: Math.min(x.maxHp - x.hp + 60, x.maxHp * e.v * e.t) * 0.85 }[e.m];
+        for (const x of fresh) v += { seed: Math.min(x.maxHp - x.hp + 130, x.maxHp * e.v) * 0.88, root: 40 + 420 * A * square(1 - x.hp / x.maxHp), due: team.length * 74 * A * e.v * 2, clear: team.reduce((a, y) => a + (this.type(y.world, x.world) < 1.5 ? y.atk * A * 0.62 : 0), 0) * 0.62, closes: 58 * A + u.maxHp * 0.10 * e.v * (u.side ? 1 : 1.2), ramp: blow(x) * 0.95, atk: blow(x) * Math.abs(e.v) * e.t * 0.75, haste: x.atk * A * 0.8 * e.t * 0.8, def: 200 * A * Math.abs(e.v) * e.t, leech: Math.min(x.maxHp - x.hp + 150, blow(x) * e.v * e.t) * 0.9, taunt: 45, points: 160 * A / who.length, twin: blow(x) * e.v * e.t * 0.8, parry: 45 * A + x.atk * A * e.v * 0.7, stop: 150 * A, late: u.atk * A * e.v * 0.92 * this.type(u.world, x.world), lock: 60 + 190 * A * (1.2 - x.hp / x.maxHp), burn: u.atk * A * e.v * e.t * 0.9, poison: u.atk * A * e.v * e.t * 0.9, bomb: u.atk * A * e.v * (0.85 + 0.25 * (this.foes(u).length - 1)), thorns: 34 * A, counter: 130 * A, straw: 60 + 330 * A * square(1 - x.hp / x.maxHp), aloft: 110 * A, lift: blow(x) * e.v * 0.8, ward: 95 * A * e.v, shell: 70 * A * e.v, bound: blow(x) * (x.pick && x.pick.state === 'wait' && (x.pick.key === 'strong' || x.pick.key === 'skill') ? 0.6 : 0.34), regen: Math.min(x.maxHp - x.hp + 60, x.maxHp * e.v * e.t) * 0.85 }[e.m];
       }
     }
     return v;
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { Battle, RULES, GUARD };
+if (typeof module !== 'undefined') module.exports = { Battle, RULES, GUARD, dice };
