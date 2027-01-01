@@ -14,6 +14,8 @@ Nothing to install, no account. It works on a computer and on a phone, in any br
 2. **You pick one move for each of your three fighters.** They share 6 energy, and the damage is written on every card.
 3. **The moves play one at a time,** yours first. Tap as the ring closes, and your hits get stronger and theirs softer.
 
+No two of the forty-two stand, arrive, strike, win or fall in the same way. One comes down on a crescent moon, one has a door for everything, one marches in on his own drums. When three of them strike together at high noon, it is made of whatever those three can do.
+
 Each world beats the next two on the wheel: Kiln, Dusk, Grove, Stone, Storm, Gale, Tide, Prism. The move somebody used last turn is only half as strong, so it pays to mix them. When the sun is full, one fighter can end things with a finisher.
 
 | | |
