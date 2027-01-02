@@ -73,10 +73,6 @@ final class Look: XCTestCase {
   /// how long it takes until something is on the screen
   func there(_ a: XCUIApplication, _ name: String, _ most: Double, _ why: String) { let t = Date(), ok = find(a, [name], most) != nil; note(String(format: "%@ after %.1f s%@", name, Date().timeIntervalSince(t), ok ? "" : ": NOT THERE")); XCTAssert(ok, why) }
 
-  func test0Light() throws {
-    continueAfterFailure = true; try? FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
-    safari.activate(); rest(4); note("---- a light page"); for (n, wait) in [("l1", 2.0), ("l2", 30.0)] { XCTAssert(tap(safari, ["Leave"], 60), "no light page"); there(safari, "Go on", 60, "it does not leave"); rest(wait); tap(safari, ["Go on"], 5); there(safari, "Here again", 60, "it does not come back"); shot(n) }
-  }
   func test1Browser() throws {
     continueAfterFailure = true; try? FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     safari.activate(); rest(6); note("---- in the browser"); tap(safari, ["Continue", "Not Now", "Close"], 2); signIn(safari, "b")

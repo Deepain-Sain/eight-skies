@@ -28,11 +28,8 @@ const AFTER = `<script>
 Door.at = '${G}/auth'; { let was = ''; setInterval(() => { const g = window.game, c = g && g.cloud, s = JSON.stringify({ screen: g && g.screen, ready: document.getElementById('load').hidden, signedIn: !!(c && c.in_), state: c && c.state, why: c && c.why, stars: typeof starCount === 'function' && g ? starCount() : 0, card: document.getElementById('shade').hidden ? '' : document.getElementById('card').innerText.replace(/\\s+/g, ' ').slice(0, 70) }); if (s !== was) { was = s; NOTE('game', JSON.parse(s)); } }, 700); }
 </script>`;
 
-/* A page with nothing on it, which goes the same way. When this one does not come back either, it is the made-up iPhone, and not the game */
-const LIGHT = `<!DOCTYPE html><title>Light</title><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font:600 24px system-ui;display:grid;place-items:center;height:90vh}</style><a href="${G}/auth?state=light&nonce=x&redirect_uri=${encodeURIComponent('http://localhost:8001/light/')}">Leave</a><p id="p"></p><script>p.textContent = /id_token/.test(location.hash) ? 'Here again' : 'Not yet'; fetch('/note', { method: 'POST', body: JSON.stringify({ what: 'light page', back: /id_token/.test(location.hash) }) });</script>`;
-
 http.createServer(async (q, r) => {
-  const p = new URL(q.url, 'http://x').pathname; if (p === '/light/') { r.writeHead(200, { 'content-type': TYPES.html }); return r.end(LIGHT); } if (p === '/note') { note('page    ' + await body(q)); r.writeHead(204); return r.end(); }
+  const p = new URL(q.url, 'http://x').pathname; if (p === '/note') { note('page    ' + await body(q)); r.writeHead(204); return r.end(); }
   const f = path.join(DOCS, decodeURIComponent(p).replace(/^\/eight-skies\//, '/').replace(/\/$/, '/index.html')); if (!f.startsWith(DOCS) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
   if (f.endsWith('index.html')) note('website asked for the page'); let b = fs.readFileSync(f); if (f.endsWith('index.html')) b = b.toString().replace('<head>', () => '<head>' + BEFORE).replace(/<\/body>(?![\s\S]*<\/body>)/, () => AFTER + '</body>'); r.writeHead(200, { 'content-type': TYPES[f.split('.').pop()] || 'application/octet-stream', 'cache-control': 'no-store' }); r.end(b);
 }).listen(8001);
