@@ -1,5 +1,5 @@
-// What a hand would do on the made-up iPhone: put the page on the Home Screen, open it
-// from there, and go through every way of leaving it for another address and coming back.
+// What a hand would do on the made-up iPhone: open the game, sign in, and look whether it
+// has worked. First in the browser, then from the Home Screen.
 import XCTest
 
 final class Look: XCTestCase {
@@ -24,27 +24,25 @@ final class Look: XCTestCase {
         let e = a.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@ OR identifier ==[c] %@", n, n)).firstMatch
         if e.exists && e.isHittable { return e }
       }
-      rest(0.3)
+      rest(0.4)
     } while Date() < end
     return nil
   }
-  func tap(_ a: XCUIApplication, _ names: [String], _ wait: Double = 4) -> Bool {
+  @discardableResult func tap(_ a: XCUIApplication, _ names: [String], _ wait: Double = 4) -> Bool {
     if let e = find(a, names, wait) { note("tap " + (e.label.isEmpty ? e.identifier : e.label)); e.tap(); return true }
     note("not there: " + names.joined(separator: ", ")); return false
   }
   func touch(_ x: Double, _ y: Double) { home.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap() }
 
-  func toHome(_ name: String) -> Bool {
-    safari.activate(); rest(6); shot("01-safari"); dump(safari, "01-safari")
-    _ = tap(safari, ["Continue", "Not Now", "Close"], 2)
-    if !tap(safari, ["ShareButton", "Share"], 3) { _ = tap(safari, ["MoreMenuButton", "More", "PageFormatMenuButton", "Page Menu"], 3); rest(1.5); shot("02-more"); dump(safari, "02-more"); _ = tap(safari, ["Share", "ShareButton"], 4) }
-    rest(3); shot("03-share"); dump(safari, "03-share")
+  func toHome() -> Bool {
+    if !tap(safari, ["ShareButton", "Share"], 3) { tap(safari, ["MoreMenuButton", "More", "PageFormatMenuButton", "Page Menu"], 3); rest(1.5); tap(safari, ["Share", "ShareButton"], 4) }
+    rest(3); shot("h1-share"); dump(safari, "h1-share")
     for i in 0..<6 {
       if tap(safari, ["Add to Home Screen"], 1.5) { break }
-      if i == 1 { _ = tap(safari, ["View More", "More"], 1) }
-      safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)).press(forDuration: 0.05, thenDragTo: safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))); rest(1); shot("04-down\(i)")
+      if i == 2 { tap(safari, ["View More", "More"], 1) }
+      safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)).press(forDuration: 0.05, thenDragTo: safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))); rest(1)
     }
-    rest(3); shot("05-add"); dump(safari, "05-add"); let ok = tap(safari, ["Add"], 6); rest(4); shot("06-added"); return ok
+    rest(3); shot("h2-add"); dump(safari, "h2-add"); let ok = tap(safari, ["Add"], 6); rest(4); return ok
   }
   /// the icon is on one of the pages of the Home Screen: turn them until it lies there
   func open(_ name: String) -> Bool {
@@ -57,16 +55,29 @@ final class Look: XCTestCase {
     shot("no-icon"); dump(home, "no-icon"); return false
   }
 
-  func testEveryWay() throws {
-    continueAfterFailure = true
-    try? FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
-    XCTAssert(toHome("Probe"), "it could not be put on the Home Screen")
-    for (i, way) in ["1 assign", "2 link", "3 open", "4 assign G", "5 link G", "6 open G"].enumerated() {
-      let n = "w\(i + 1)"; note("---- " + way); guard open("Probe") else { XCTFail("no icon"); return }
-      guard tap(web, [way], 30) else { shot(n + "x"); dump(web, n + "x"); continue }
-      if i < 3 { let there = find(web, ["Go on"], 20) != nil; shot(n + "a"); dump(web, n + "a"); if there { _ = tap(web, ["Go on"], 2) }; rest(7); shot(n + "b"); dump(web, n + "b") } else { rest(14); shot(n + "a"); dump(web, n + "a") }
-      if tap(web, ["Close", "Done"], 2) { rest(4); shot(n + "c") }
-      web.terminate(); rest(2)
-    }
+  /// from the title to the menu. The page loads for a while, and a tap on the picture in front of it does nothing
+  func start(_ a: XCUIApplication, _ there: String) -> Bool {
+    let end = Date().addingTimeInterval(200)
+    while Date() < end { if find(a, [there], 1) != nil { return true }; tap(a, ["Start"], 4); rest(4) }
+    return false
+  }
+  /// from the title of the game to "Your account"
+  func signIn(_ a: XCUIApplication, _ n: String) {
+    shot(n + "0-title"); XCTAssert(start(a, "Sign in"), "the game did not come up"); shot(n + "1-menu")
+    XCTAssert(tap(a, ["Sign in"], 20), "nowhere to sign in"); rest(3); shot(n + "2-card"); dump(a, n + "2-card")
+    XCTAssert(tap(a, ["Sign in with Google"], 20), "no button"); rest(5); shot(n + "3-google")
+    /* somebody who changes their mind first */ if n == "b" || n == "w" { if tap(a, ["Close", "Done", "BackButton", "Back"], 3) { rest(6); shot(n + "4-mind"); if find(a, ["Sign in with Google"], 8) == nil { XCTAssert(start(a, "Sign in"), "the game did not come up again"); tap(a, ["Sign in"], 20); rest(3) }; XCTAssert(tap(a, ["Sign in with Google"], 20), "no button after coming back"); rest(5) } }
+    XCTAssert(tap(a, ["Go on"], 30), "the page of Google is not there"); rest(3); shot(n + "5-back")
+    XCTAssert(find(a, ["Your account"], 150) != nil, "not signed in"); rest(2); shot(n + "6-in"); dump(a, n + "6-in")
+  }
+
+  func test1Browser() throws {
+    continueAfterFailure = true; try? FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    safari.activate(); rest(6); note("---- in the browser"); tap(safari, ["Continue", "Not Now", "Close"], 2); signIn(safari, "b")
+  }
+  func test2Home() throws {
+    continueAfterFailure = true; note("---- from the Home Screen"); safari.activate(); rest(3); XCTAssert(toHome(), "it could not be put on the Home Screen")
+    guard open("Eight Skies") else { XCTFail("no icon"); return }; signIn(web, "w"); web.terminate(); rest(2)
+    note("---- once more from the Home Screen"); guard open("Eight Skies") else { XCTFail("no icon"); return }; XCTAssert(start(web, "Saved"), "no longer signed in"); shot("x1-again")
   }
 }
