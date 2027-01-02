@@ -65,11 +65,13 @@ final class Look: XCTestCase {
   func signIn(_ a: XCUIApplication, _ n: String) {
     shot(n + "0-title"); XCTAssert(start(a, "Sign in"), "the game did not come up"); shot(n + "1-menu")
     XCTAssert(tap(a, ["Sign in"], 20), "nowhere to sign in"); rest(3); shot(n + "2-card"); dump(a, n + "2-card")
-    XCTAssert(tap(a, ["Sign in with Google"], 20), "no button"); rest(5); shot(n + "3-google")
-    /* somebody who changes their mind first */ if n == "b" || n == "w" { if tap(a, ["Close", "Done", "BackButton", "Back"], 3) { rest(6); shot(n + "4-mind"); if find(a, ["Sign in with Google"], 8) == nil { XCTAssert(start(a, "Sign in"), "the game did not come up again"); tap(a, ["Sign in"], 20); rest(3) }; XCTAssert(tap(a, ["Sign in with Google"], 20), "no button after coming back"); rest(5) } }
-    XCTAssert(tap(a, ["Go on"], 90), "the page of Google is not there"); rest(3); shot(n + "5-back")
-    XCTAssert(find(a, ["Your account"], 150) != nil, "not signed in"); rest(2); shot(n + "6-in"); dump(a, n + "6-in")
+    XCTAssert(tap(a, ["Sign in with Google"], 20), "no button"); there(a, "Go on", 90, "the page of Google is not there"); shot(n + "3-google")
+    /* somebody who changes their mind first */
+    if tap(a, n == "b" ? ["BackButton", "Back"] : ["Close", "Done"], 5) { rest(6); shot(n + "4-mind"); XCTAssert(start(a, "Sign in"), "the game did not come up again"); if find(a, ["Sign in with Google"], 2) == nil { tap(a, ["Sign in"], 20); rest(3) }; XCTAssert(tap(a, ["Sign in with Google"], 20), "no button after coming back"); there(a, "Go on", 90, "the page of Google is not there the second time") }
+    tap(a, ["Go on"], 5); rest(2); shot(n + "5-back"); there(a, "Your account", 150, "not signed in"); rest(2); shot(n + "6-in"); dump(a, n + "6-in")
   }
+  /// how long it takes until something is on the screen
+  func there(_ a: XCUIApplication, _ name: String, _ most: Double, _ why: String) { let t = Date(), ok = find(a, [name], most) != nil; note(String(format: "%@ after %.1f s%@", name, Date().timeIntervalSince(t), ok ? "" : ": NOT THERE")); XCTAssert(ok, why) }
 
   func test1Browser() throws {
     continueAfterFailure = true; try? FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)

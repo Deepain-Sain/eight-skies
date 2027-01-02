@@ -21,7 +21,7 @@ const NOTE = (what, more) => fetch('/note', { method: 'POST', body: JSON.stringi
 window.fetch = (u, o) => WEB(typeof u === 'string' ? u.replace(/^https:\\/\\/(identitytoolkit|securetoken|firestore)\\.googleapis\\.com/, '${G}/$1') : u, o);
 if (!localStorage.getItem('four-skies')) localStorage.setItem('four-skies', JSON.stringify({ mend: 2, sound: false, music: false, cleared: 3, stars: [7, 3, 1], seen: { lesson: 1, meet15: 1, meet16: 1, meet17: 1, meet18: 1, hello: 1, quicker: 9 } }));
 NOTE('page', { back: /id_token/.test(location.hash), alone: !!navigator.standalone, sameWindow: !!sessionStorage.getItem('eight-skies-door'), sameMemory: !!localStorage.getItem('eight-skies-door'), agent: navigator.userAgent.replace(/^.*(CPU [^)]*).*?(Version.*)$/, '$1 $2') });
-addEventListener('pageshow', e => { if (e.persisted) NOTE('back without an answer'); }); addEventListener('error', e => NOTE('ERROR', { text: String(e.message).slice(0, 200), at: e.lineno })); addEventListener('unhandledrejection', e => NOTE('ERROR', { text: String(e.reason).slice(0, 200) }));
+addEventListener('pageshow', e => { if (e.persisted) NOTE('back without an answer'); }); addEventListener('pagehide', e => NOTE('page put away', { kept: e.persisted })); addEventListener('resize', () => NOTE('size', { w: innerWidth, h: innerHeight })); addEventListener('error', e => NOTE('ERROR', { text: String(e.message).slice(0, 200), at: e.lineno })); addEventListener('unhandledrejection', e => NOTE('ERROR', { text: String(e.reason).slice(0, 200) }));
 </script>`;
 /* after it: the way to Google leads here */
 const AFTER = `<script>
@@ -31,7 +31,7 @@ Door.at = '${G}/auth'; { let was = ''; setInterval(() => { const g = window.game
 http.createServer(async (q, r) => {
   const p = new URL(q.url, 'http://x').pathname; if (p === '/note') { note('page    ' + await body(q)); r.writeHead(204); return r.end(); }
   const f = path.join(DOCS, decodeURIComponent(p).replace(/^\/eight-skies\//, '/').replace(/\/$/, '/index.html')); if (!f.startsWith(DOCS) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
-  let b = fs.readFileSync(f); if (f.endsWith('index.html')) b = b.toString().replace('<head>', () => '<head>' + BEFORE).replace(/<\/body>(?![\s\S]*<\/body>)/, () => AFTER + '</body>'); r.writeHead(200, { 'content-type': TYPES[f.split('.').pop()] || 'application/octet-stream', 'cache-control': 'no-store' }); r.end(b);
+  if (f.endsWith('index.html')) note('website asked for the page'); let b = fs.readFileSync(f); if (f.endsWith('index.html')) b = b.toString().replace('<head>', () => '<head>' + BEFORE).replace(/<\/body>(?![\s\S]*<\/body>)/, () => AFTER + '</body>'); r.writeHead(200, { 'content-type': TYPES[f.split('.').pop()] || 'application/octet-stream', 'cache-control': 'no-store' }); r.end(b);
 }).listen(8001);
 
 const kept = new Map(); let n = 0;
