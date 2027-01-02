@@ -57,7 +57,7 @@ class Game {
     clearTimeout(this.goneT); this.gone = false; const st = this.stage, less = (Save.d.light || this.eased) && !st.quality.light; if (less) st.light(true); else st.size(innerWidth, innerHeight); this.frames = this.since = this.slowT = 0; $('gone').hidden = true; this.paused = !!this.held; this.plan(); if (less && this.screen === 'battle' && !this.over) this.say('t_light', 'Effects are lighter now. You can change that in the pause menu.', 8, true);
   }
   /* a fight is on, or a film: whatever is not needed for it can wait until it is over */
-  busy_() { return this.playing() || (this.screen === 'battle' && !this.over); }
+  busy_() { return this.leaving || this.playing() || (this.screen === 'battle' && !this.over); }
   /* what the fighters on stage will need from the graphics card, asked for ahead of time */
   plan() { const v = this.view, st = this.stage; if (!v || st.works.open) return; Diag.say('planning ahead'); v.warmly().then(() => { if (st.lost) return; st.realm.warm([...new Set(v.actors.filter(a => a && REALMS[a.id]).map(a => a.id)), 'noon']); if (!this.busy_()) this.larder(); }); }
   /* is something going on that nobody wants to see stumble? */
