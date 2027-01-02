@@ -93,10 +93,12 @@ npm test         # checks the page and the rules
 | `src/brushes.js` | How many brushes of each kind every fighter's moves need at once. Written by `tools/brushes.mjs` |
 | `src/pals.js` | Friends: their keys, their notes, and who is here. No screens in it |
 | `src/cloud.js` | Progress that comes along: signing in, and two states that become one. No screens in it |
+| `src/door.js` | Signing in where a second window cannot answer, as on iPhones: the page itself goes to Google and comes back |
 | `src/party.js` | A party: who is there, who plays whom, and the notes of a fight. No screens in it |
 | `src/wire.js` | The lines to the relays, and the lock on every message |
 | `docs/` | The website, exactly as it is online |
 | `app/` | The app for Android and iPhone, made from the website |
+| `test/iphone/` | Signs in on two made-up iPhones, in the browser and from the Home Screen. GitHub runs it |
 | `docs/a/` | Models, motions and pictures, ready to use |
 | `tools/` | Build, tests, and `skill.cjs` and `tale.cjs`, which play hundreds of fights to check the balance. After new or changed moves, `brushes.mjs` brings the list of brushes up to date. It is the only one that needs something installed: see its first lines |
 
