@@ -76,7 +76,7 @@ final class Look: XCTestCase {
     safari.activate(); rest(6); note("---- in the browser"); tap(safari, ["Continue", "Not Now", "Close"], 2); signIn(safari, "b")
   }
   func test2Home() throws {
-    continueAfterFailure = true; note("---- from the Home Screen"); safari.open(URL(string: "http://localhost:8001/eight-skies/")!); rest(25); tap(safari, ["xmark.circle.fill"], 2); XCTAssert(toHome(), "it could not be put on the Home Screen")
+    continueAfterFailure = true; note("---- from the Home Screen"); safari.activate(); rest(4); tap(safari, ["xmark.circle.fill"], 2) /* the game is still open from before */; XCTAssert(toHome(), "it could not be put on the Home Screen")
     guard open("Eight Skies") else { XCTFail("no icon"); return }; signIn(web, "w"); web.terminate(); rest(2)
     note("---- once more from the Home Screen"); guard open("Eight Skies") else { XCTFail("no icon"); return }; XCTAssert(start(web, "Saved"), "no longer signed in"); shot("x1-again")
   }
