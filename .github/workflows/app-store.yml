@@ -1,0 +1,55 @@
+# Builds the iPhone app, signs it and sends it to App Store Connect. Only by hand, and only
+# once the four secrets of app/README.md are there.
+name: App Store
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+      CAPACITOR_TELEMETRY: '0'
+      KEY: ${{ secrets.APPLE_KEY }}
+      KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+      ISSUER: ${{ secrets.APPLE_ISSUER }}
+      TEAM: ${{ secrets.APPLE_TEAM }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Is everything there?
+        working-directory: .
+        run: |
+          for n in KEY KEY_ID ISSUER TEAM; do if [ -z "${!n}" ]; then echo "::error::A secret is missing: see app/README.md, App Store, step 3"; exit 1; fi; done
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run ios
+      - name: Build, sign and send
+        run: |
+          printf '%s' "$KEY" > "$RUNNER_TEMP/AuthKey.p8"
+          WHO=(-allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
+          cd ios/App
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic "${WHO[@]}" -quiet archive
+          cat > "$RUNNER_TEMP/how.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>automatic</string>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/how.plist" -exportPath "$RUNNER_TEMP/out" "${WHO[@]}"
+          rm -f "$RUNNER_TEMP/AuthKey.p8"

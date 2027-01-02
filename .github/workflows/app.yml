@@ -1,0 +1,159 @@
+# Builds Eight Skies as an app, starts it on a made-up phone of each kind, and puts
+# the file for Android on the page "Releases" of this project.
+name: App
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/app.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: app
+  cancel-in-progress: true
+
+env:
+  BUILD_NUMBER: ${{ github.run_number }}
+  CAPACITOR_TELEMETRY: '0'
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      KEY_64: ${{ secrets.ANDROID_KEY }}
+      KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      KEY_NAME: ${{ secrets.ANDROID_KEY_NAME }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Make the project
+        run: npm run android
+      - name: Build it with the key of the owner
+        if: env.KEY_64 != ''
+        run: |
+          echo "$KEY_64" | base64 -d > "$RUNNER_TEMP/key.p12"
+          export KEY_FILE="$RUNNER_TEMP/key.p12"
+          cd android && bash gradlew --no-daemon assembleRelease bundleRelease
+          mkdir -p ../out && cp app/build/outputs/apk/release/app-release.apk ../out/eight-skies.apk && cp app/build/outputs/bundle/release/app-release.aab ../out/eight-skies.aab
+      - name: Build it with a key for testing
+        if: env.KEY_64 == ''
+        run: |
+          cd android && bash gradlew --no-daemon assembleDebug
+          mkdir -p ../out && cp app/build/outputs/apk/debug/app-debug.apk ../out/eight-skies.apk
+      - name: Put it where it can be fetched
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la out
+          gh release view app > /dev/null 2>&1 || gh release create app --prerelease --title "Eight Skies for Android" --notes-file store/release.md
+          gh release upload app out/* --clobber
+
+  look-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Build it with the tour
+        run: |
+          CHECK=1 npm run android
+          cd android && bash gradlew --no-daemon assembleDebug
+      - name: Start it on a made-up phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          IMAGE="system-images;android-36;google_apis;x86_64"
+          yes | sdkmanager --install emulator "$IMAGE" > /dev/null || true
+          echo no | avdmanager create avd -n phone -k "$IMAGE" -d pixel_7 --force
+          emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 6144 -cores 4 > "$RUNNER_TEMP/emulator.txt" 2>&1 &
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          mkdir -p look && adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+          adb logcat -c && (adb logcat > look/android-log.txt &)
+          adb shell am start -W -n io.github.deepainsain.eightskies/.MainActivity
+          for i in $(seq 1 110); do sleep 5; if [ $((i % 2)) = 0 ]; then adb exec-out screencap -p > "look/android-$(printf %03d $i).png"; fi; if grep -q '\[check\] \(end\|STUCK\|FELL\)' look/android-log.txt; then break; fi; done
+          adb exec-out screencap -p > look/android-end.png
+          grep -o '\[check\].*' look/android-log.txt | tee look/android-check.txt || tail -60 look/android-log.txt
+      - name: Keep what was seen
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: look-android
+          path: app/look
+
+  look-iphone:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Build it with the tour
+        run: |
+          CHECK=1 npm run ios
+          cd ios/App && xcodebuild -version
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/made" CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Start it on a made-up iPhone
+        run: |
+          PHONE=$(xcrun simctl list devices available | grep -m1 'iPhone 17 Pro (' | grep -oE '[0-9A-F]{8}-[0-9A-F-]{27}')
+          xcrun simctl boot "$PHONE" && xcrun simctl bootstatus "$PHONE" -b
+          mkdir -p look && xcrun simctl install "$PHONE" "$RUNNER_TEMP/made/Build/Products/Debug-iphonesimulator/App.app"
+          (xcrun simctl launch --console-pty "$PHONE" io.github.deepainsain.eightskies > look/iphone-log.txt 2>&1 &)
+          for i in $(seq 1 90); do sleep 5; if [ $((i % 2)) = 0 ]; then xcrun simctl io "$PHONE" screenshot --type=jpeg "look/iphone-$(printf %03d $i).jpg" > /dev/null 2>&1; fi; if grep -q '\[check\] \(end\|STUCK\|FELL\)' look/iphone-log.txt; then break; fi; done
+          xcrun simctl io "$PHONE" screenshot --type=jpeg look/iphone-end.jpg > /dev/null 2>&1
+          grep -o '\[check\].*' look/iphone-log.txt | tee look/iphone-check.txt || tail -60 look/iphone-log.txt
+      - name: Does it also build for a real iPhone?
+        run: |
+          npm run ios
+          cd ios/App && xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/real" CODE_SIGNING_ALLOWED=NO -quiet build && ls "$RUNNER_TEMP/real/Build/Products"
+      - name: Keep what was seen
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: look-iphone
+          path: app/look
+
+  pictures:
+    needs: [android, look-android, look-iphone]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: look
+      - name: The pictures from the made-up phones go next to the file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          find look -type f | head -80
+          zip -qr look.zip look && gh release upload app look.zip --clobber
