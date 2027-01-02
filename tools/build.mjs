@@ -8,16 +8,17 @@ const ABOUT = 'A 3v3 battle game for the browser. Forty-two fighters from eight 
 
 // all scripts share one scope, so the order counts
 const PARTS = [
-  'diag', 'data', 'growth', 'tale', 'glyphs', 'logic', 'rig3d', 'poser', 'bodies', 'motion', 'night', 'works',
-  'stage', 'fx', 'drawn', 'four', 'night4', 'glass5', 'inkfx', 'ink2', 'night_ink', 'glass_ink', 'novel', 'moves',
-  'matter', 'craft', 'brush', 'open', 'realm', 'power', 'audio', 'director', 'body', 'view', 'extras', 'newcomers',
-  'kits', 'film', 'usage', 'light', 'arrivals', 'worlds', 'visitors', 'quartet', 'nightfolk', 'glassfolk', 'places',
-  'places_night', 'places_glass', 'phrases', 'own', 'form', 'real', 'own_a', 'own_b', 'own_c', 'ways', 'guards',
-  'acts_kiln', 'acts_dusk', 'acts_grove', 'acts_stone', 'acts_storm', 'acts_gale', 'acts_tide', 'acts_prism',
-  'acts_night', 'acts_glass', 'acts', 'homes', 'skyfilms', 'night_films', 'glass_films', 'finish', 'reels', 'reels_a',
-  'reels_b', 'proems', 'proems_b', 'eyes', 'entry', 'entrances', 'entrances_b', 'trio', 'stock', 'sounds2', 'lore',
-  'ui', 'titles', 'timing', 'progress', 'agents', 'lore2', 'night_book', 'glass_book', 'lesson', 'front', 'meet',
-  'arrive', 'story', 'raise', 'sign', 'wire', 'party', 'friends', 'start',
+  'diag', 'data', 'growth', 'tale', 'glyphs', 'logic', 'joints', 'unpack', 'rig3d', 'poser', 'bodies', 'motion',
+  'night', 'works', 'stage', 'fx', 'drawn', 'four', 'night4', 'glass5', 'inkfx', 'ink2', 'night_ink', 'glass_ink',
+  'novel', 'moves', 'matter', 'craft', 'brush', 'open', 'realm', 'power', 'audio', 'director', 'body', 'view',
+  'extras', 'newcomers', 'kits', 'film', 'usage', 'light', 'arrivals', 'worlds', 'visitors', 'quartet', 'nightfolk',
+  'glassfolk', 'places', 'places_night', 'places_glass', 'phrases', 'own', 'form', 'real', 'own_a', 'own_b', 'own_c',
+  'ways', 'guards', 'acts_kiln', 'acts_dusk', 'acts_grove', 'acts_stone', 'acts_storm', 'acts_gale', 'acts_tide',
+  'acts_prism', 'acts_night', 'acts_glass', 'acts', 'homes', 'skyfilms', 'night_films', 'glass_films', 'finish',
+  'reels', 'reels_a', 'reels_b', 'proems', 'proems_b', 'eyes', 'entry', 'entrances', 'entrances_b', 'trio', 'brushes',
+  'stock', 'sounds2', 'lore', 'ui', 'titles', 'timing', 'progress', 'agents', 'lore2', 'night_book', 'glass_book',
+  'lesson', 'front', 'meet', 'arrive', 'story', 'raise', 'sign', 'wire', 'party', 'pals', 'friends', 'palbook',
+  'cloud', 'account', 'start',
 ];
 
 const at = f => new URL('../' + f, import.meta.url), read = f => fs.readFileSync(at(f), 'utf8');
@@ -50,6 +51,8 @@ const page = `<!DOCTYPE html>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="${TITLE}">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preload" href="fonts/marcellus-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/alegreya-sans-500.woff2" as="font" type="font/woff2" crossorigin>
 <style>
