@@ -62,7 +62,7 @@ The game is ready for it. It needs a project of yours at Firebase, which is free
 3. **Firestore Database**: create one, and replace its rules with the text in [`firestore.rules`](firestore.rules).
 4. In the settings of the project **add a web app**. Copy `apiKey` and `projectId` into `../docs/online.json`.
 5. In the Google Cloud console of the same project, under APIs and services, Credentials, open the **web client** that Firebase has made. Add `https://deepain-sain.github.io` as an authorized JavaScript origin, and copy its client ID into `online.json` as `google.web`.
-6. For the Android app, add an Android app to the Firebase project with the number `io.github.deepainsain.eightskies` and the SHA-1 and SHA-256 of your key. For the version in the store, add those of Google's signing key as well: they stand in the Play Console under App integrity.
+6. For the Android app, add an Android app to the Firebase project with the number `io.github.deepainsain.eightskies` and the SHA-1 and SHA-256 of your key. For the version in the store, add those of Google's signing key as well: they stand in the Play Console under App integrity. Then set `"android": true` under `google` in `online.json`: only now does the app show the button. The file for trying out never does, because it is signed with a new key every time.
 7. For the iPhone app, add an iPhone app with the same number, and copy its client ID into `online.json` as `google.ios`. Apple asks for its own way to sign in next to Google's. Switch on Apple in Firebase too, and set `"apple": true`.
 
 None of the values in `online.json` is a secret. What protects the progress of the players are the rules in `firestore.rules`.
