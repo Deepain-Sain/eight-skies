@@ -65,6 +65,10 @@ jobs:
   look-android:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        gpu: [swangle_indirect, swiftshader, lavapipe] # ways to draw without a graphics card
     defaults:
       run:
         working-directory: app
@@ -93,8 +97,8 @@ jobs:
           (yes || true) | sdkmanager --install emulator "$IMAGE" > look/sdk.txt 2>&1 || tail -5 look/sdk.txt
           echo no | avdmanager create avd -n phone -k "$IMAGE" -d pixel_7 --force
           sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/phone.avd/config.ini" && echo 'disk.dataPartition.size=3G' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
-          emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 6144 -cores 4 > look/emulator.txt 2>&1 &
-          sleep 25 && tail -25 look/emulator.txt
+          emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu ${{ matrix.gpu }} -memory 6144 -cores 4 > look/emulator.txt 2>&1 &
+          PHONE=$!; sleep 25 && tail -25 look/emulator.txt
           timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -60 look/emulator.txt; exit 1; }
           # a smaller screen, because this machine draws without a graphics card. Wait until the phone itself has come to rest
           adb shell wm size 720x1600; adb shell wm density 280; adb shell settings put secure immersive_mode_confirmations confirmed; adb shell settings put global hide_error_dialogs 1; sleep 60
@@ -104,6 +108,7 @@ jobs:
           for i in $(seq 1 170); do
             sleep 5; if [ $((i % 2)) = 0 ]; then adb exec-out screencap -p > "look/android-$(printf %03d $i).png" || echo "no picture $i"; fi
             if grep -q '\[check\] \(end\|STUCK\|FELL\)' look/android-log.txt; then break; fi
+            kill -0 $PHONE 2> /dev/null || { echo 'the made-up phone itself has crashed, not the game'; break; }
           done
           adb exec-out screencap -p > look/android-end.png || true
           grep -o '\[check\].*' look/android-log.txt | tee look/android-check.txt || tail -60 look/android-log.txt
@@ -112,7 +117,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: look-android
+          name: look-android-${{ matrix.gpu }}
           path: app/look
 
   look-iphone:
