@@ -12,7 +12,7 @@ const sinceWord = t => { const s = (Date.now() - t) / 1000; return !t ? '' : s <
 Object.assign(Game.prototype, {
   /* is there anywhere to sign in? */
   async goOnline() {
-    if (this.cloud || !this.canMeet() && !window.native || !/^https?:|^capacitor:/.test(location.protocol)) return; const c = await ONLINE.read(), f = c && c.firebase; if (!f || !f.apiKey || !f.projectId || !(c.google && (c.google.web || window.native))) return; this.keys = c;
+    if (this.cloud || !this.canMeet() && !window.native || !/^https?:|^capacitor:/.test(location.protocol)) return; const c = await ONLINE.read(), f = c && c.firebase; const G = (c && c.google) || {}, may = G.web && (!window.native || (native.name === 'ios' ? G.ios : G.android)); /* an app has to be known to Google itself, or signing in there cannot work */ if (!f || !f.apiKey || !f.projectId || !may) return; this.keys = c;
     const C = this.cloud = new Cloud({ cfg: { key: f.apiKey, project: f.projectId }, get: () => Save.d, set: (d, pal) => this.takeIn(d, pal), on: () => this.cloudSays(), free: () => !(this.b && !this.over && this.screen === 'battle') && !this.pt, bring: () => this.bringAsk() }); const put = Save.put; Save.put = function () { put.call(this); C.soon(); };
     document.addEventListener('visibilitychange', () => { if (document.hidden) C.last(); else C.wake(); }); addEventListener('pagehide', () => C.last()); addEventListener('online', () => { if (C.in_ && C.state === 'fail') C.sync(); }); if (C.in_) { C.look = true; C.sync(); } if (this.screen === 'front' && this.F && this.F.menu) { this.fillMenu(); this.fitFront(); }
   },
