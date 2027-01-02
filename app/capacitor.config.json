@@ -1,0 +1,15 @@
+{
+  "appId": "io.github.deepainsain.eightskies",
+  "appName": "Eight Skies",
+  "webDir": "www",
+  "backgroundColor": "#171b1dff",
+  "zoomEnabled": false,
+  "android": { "webContentsDebuggingEnabled": false, "minWebViewVersion": 110 },
+  "ios": { "contentInset": "never", "scrollEnabled": false, "preferredContentMode": "mobile", "webContentsDebuggingEnabled": false },
+  "server": { "androidScheme": "https" },
+  "plugins": {
+    "SystemBars": { "insetsHandling": "native", "initialViewportFitValueHint": "cover", "style": "DARK", "hidden": true, "animation": "NONE" },
+    "SplashScreen": { "launchAutoHide": true, "launchShowDuration": 1500, "launchFadeOutDuration": 250, "backgroundColor": "#171b1d", "showSpinner": false },
+    "SocialLogin": { "providers": { "google": true, "apple": true, "facebook": false, "twitter": false }, "logLevel": 1 }
+  }
+}

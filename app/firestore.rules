@@ -1,0 +1,14 @@
+rules_version = '2';
+
+// Every player has one page, and only they can open it.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /players/{uid} {
+      allow get, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['d', 'v', 'at'])
+        && request.resource.data.d is string && request.resource.data.d.size() < 200000
+        && request.resource.data.v is int && request.resource.data.at is timestamp;
+    }
+  }
+}

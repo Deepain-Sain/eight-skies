@@ -1,0 +1,28 @@
+{
+  "name": "eight-skies-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Eight Skies as an app for Android and iPhone. The game itself is the page in ../docs.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "www": "node tools/www.mjs",
+    "android": "node tools/www.mjs && node tools/make.mjs android",
+    "ios": "node tools/www.mjs && node tools/make.mjs ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/app": "9.0.3",
+    "@capacitor/core": "9.2.1",
+    "@capacitor/ios": "9.2.1",
+    "@capacitor/preferences": "9.0.3",
+    "@capacitor/share": "9.0.3",
+    "@capacitor/splash-screen": "9.0.3",
+    "@capgo/capacitor-social-login": "9.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1"
+  }
+}
