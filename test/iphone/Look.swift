@@ -46,9 +46,14 @@ final class Look: XCTestCase {
     }
     rest(3); shot("05-add"); dump(safari, "05-add"); let ok = tap(safari, ["Add"], 6); rest(4); shot("06-added"); return ok
   }
+  /// the icon is on one of the pages of the Home Screen: turn them until it lies there
   func open(_ name: String) -> Bool {
-    XCUIDevice.shared.press(.home); rest(1.5)
-    for _ in 0..<4 { let i = home.icons[name].firstMatch; if i.exists && i.isHittable { i.tap(); rest(4); return true }; home.swipeLeft(); rest(1) }
+    XCUIDevice.shared.press(.home); rest(2); XCUIDevice.shared.press(.home); rest(2)
+    for _ in 0..<4 {
+      let i = home.icons[name].firstMatch, f = i.exists ? i.frame : .zero, s = home.frame
+      if f.width > 10 && f.midX > 0 && f.midX < s.width { touch(f.midX / s.width, f.midY / s.height); return true }
+      home.swipeLeft(); rest(1.5)
+    }
     shot("no-icon"); dump(home, "no-icon"); return false
   }
 
@@ -56,11 +61,12 @@ final class Look: XCTestCase {
     continueAfterFailure = true
     try? FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     XCTAssert(toHome("Probe"), "it could not be put on the Home Screen")
-    for (i, at) in [(0.25, 0.22), (0.75, 0.22), (0.25, 0.52), (0.75, 0.52), (0.25, 0.82), (0.75, 0.82)].enumerated() {
-      let n = "\(i + 1)"; note("---- way " + n); guard open("Probe") else { XCTFail("no icon"); return }
-      shot("w" + n + "a"); touch(at.0, at.1); rest(6); shot("w" + n + "b"); dump(web, "w" + n + "b")
-      if i < 3 { touch(0.5, 0.55); rest(6); shot("w" + n + "c"); dump(web, "w" + n + "c"); _ = tap(web, ["Done", "Close"], 2); rest(2); shot("w" + n + "d") }
-      web.terminate(); rest(1)
+    for (i, way) in ["1 assign", "2 link", "3 open", "4 assign G", "5 link G", "6 open G"].enumerated() {
+      let n = "w\(i + 1)"; note("---- " + way); guard open("Probe") else { XCTFail("no icon"); return }
+      guard tap(web, [way], 30) else { shot(n + "x"); dump(web, n + "x"); continue }
+      if i < 3 { let there = find(web, ["Go on"], 20) != nil; shot(n + "a"); dump(web, n + "a"); if there { _ = tap(web, ["Go on"], 2) }; rest(7); shot(n + "b"); dump(web, n + "b") } else { rest(14); shot(n + "a"); dump(web, n + "a") }
+      if tap(web, ["Close", "Done"], 2) { rest(4); shot(n + "c") }
+      web.terminate(); rest(2)
     }
   }
 }
