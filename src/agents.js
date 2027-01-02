@@ -84,7 +84,7 @@ Object.assign(Game.prototype, {
     $('agStrip').onclick = e => { const b = e.target.closest('button'); if (b && b.dataset.id !== this.agent) { Sound.start(); Sound.fx('tap'); this.meet(b.dataset.id); } };
   },
   agWide() { return innerWidth >= 700 || innerWidth / innerHeight > 1.25; },
-  fitAgents() { const st = this.stage, wide = this.agWide(), P = $('agPanel'), S = $('agStrip'); $('agents').classList.toggle('wide', wide); $('agents').classList.toggle('grid', wide && innerHeight >= 600); st.insetGoal = 50; st.sideGoal = wide ? P.offsetWidth : 0; st.panelGoal = wide ? S.offsetHeight + 6 : P.offsetHeight + S.offsetHeight - 6; },
+  fitAgents() { const st = this.stage, wide = this.agWide(), P = $('agPanel'), S = $('agStrip'); $('agents').classList.toggle('wide', wide); $('agents').classList.toggle('grid', wide && innerHeight >= 600); st.insetGoal = 50 + Math.max(0, this.brink().top - 10); st.sideGoal = wide ? P.offsetWidth : 0; st.panelGoal = wide ? S.offsetHeight + 6 : P.offsetHeight + S.offsetHeight - 6; },
   /* someone steps onto the stage */
   async meet(id, now) {
     this.agent = id; const f = FIGHTERS[id]; this.drawAgent(); const v = this.view, st = this.stage; $('agents').classList.toggle('wait', !Cast.got[id]);
