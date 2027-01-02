@@ -44,8 +44,11 @@ jobs:
           xcrun simctl list devices available | grep -E '^--|${{ matrix.phone }} \(' | tee /tmp/look/phones.txt
           PHONE=$(xcrun simctl list devices available | grep -m1 '${{ matrix.phone }} (' | grep -oE '[0-9A-F]{8}-[0-9A-F-]{27}')
           xcrun simctl boot "$PHONE" && xcrun simctl bootstatus "$PHONE" -b > /dev/null
-          xcrun simctl openurl "$PHONE" http://localhost:8001/eight-skies/ && sleep 20
-          set -o pipefail; xcodebuild test-without-building -project Look.xcodeproj -scheme Look -destination "id=$PHONE" -derivedDataPath "$RUNNER_TEMP/made" 2>&1 | tee /tmp/look/xcode.txt | grep -E '^\[look\]|error|failed|passed|Executed' | head -200
+          tap() { xcodebuild test-without-building -project Look.xcodeproj -scheme Look -destination "id=$PHONE" -derivedDataPath "$RUNNER_TEMP/made" "-only-testing:Look/Look/$1" 2>&1 | tee -a /tmp/look/xcode.txt | grep -E '^\[look\]|error:|failed|passed' | head -120; }
+          xcrun simctl openurl "$PHONE" http://localhost:8001/light/ && sleep 15 && tap test0Light
+          xcrun simctl openurl "$PHONE" http://localhost:8001/eight-skies/ && sleep 25 && tap test1Browser
+          xcrun simctl openurl "$PHONE" http://localhost:8001/eight-skies/ && sleep 25 && tap test2Home
+          ! grep -q 'error: -\[Look' /tmp/look/xcode.txt
       - name: Keep what was seen
         if: always()
         env:
