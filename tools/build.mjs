@@ -18,7 +18,7 @@ const PARTS = [
   'reels', 'reels_a', 'reels_b', 'proems', 'proems_b', 'eyes', 'entry', 'entrances', 'entrances_b', 'trio', 'brushes',
   'stock', 'sounds2', 'lore', 'ui', 'titles', 'timing', 'progress', 'agents', 'lore2', 'night_book', 'glass_book',
   'lesson', 'front', 'meet', 'arrive', 'story', 'raise', 'sign', 'wire', 'party', 'pals', 'friends', 'palbook',
-  'cloud', 'account', 'start',
+  'cloud', 'door', 'account', 'start',
 ];
 
 const at = f => new URL('../' + f, import.meta.url), read = f => fs.readFileSync(at(f), 'utf8');
