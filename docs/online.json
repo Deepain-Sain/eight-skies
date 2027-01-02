@@ -1,5 +1,5 @@
 {
-  "firebase": { "apiKey": "", "projectId": "" },
-  "google": { "web": "", "ios": "" },
+  "firebase": { "apiKey": "AIzaSyBZ8aurSAAFi-V_kiz1pBYEHvjwub17VgM", "projectId": "eight-skies" },
+  "google": { "web": "131447307145-lsvfqbt3um4lmddfaercoeekpnah9vii.apps.googleusercontent.com", "android": false, "ios": "" },
   "apple": false
 }
