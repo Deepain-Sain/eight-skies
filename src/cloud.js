@@ -66,7 +66,8 @@ class Cloud {
   /* ---- who it is ---- */
   async enter(token, { by = 'google.com', nonce = '', name = '' } = {}) {
     this.tell('busy'); try {
-      const d = await this.post(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=${this.cfg.key}`, { postBody: `id_token=${encodeURIComponent(token)}&providerId=${by}${nonce ? '&nonce=' + encodeURIComponent(nonce) : ''}`, requestUri: /^https?:/.test(location.protocol) ? location.origin : 'http://localhost', returnSecureToken: true, returnIdpCredential: false });
+      const ask = n => this.post(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=${this.cfg.key}`, { postBody: `id_token=${encodeURIComponent(token)}&providerId=${by}${n ? '&nonce=' + encodeURIComponent(n) : ''}`, requestUri: /^https?:/.test(location.protocol) ? location.origin : 'http://localhost', returnSecureToken: true, returnIdpCredential: false });
+      let d; try { d = await ask(nonce); } catch (e) { if (!nonce || by !== 'google.com' || !/NONCE/.test(e.message)) throw e; d = await ask(''); }
       if (!d || !d.localId || !d.refreshToken) throw new Error('no answer'); const was = this.me, mine = !was.uid || was.uid === d.localId; if (this.busy) await this.busy; this.me = { uid: d.localId, r: d.refreshToken, by, mail: d.email || '', who: d.displayName || name || '', base: mine ? was.base : undefined, up: mine ? was.up : undefined }; this.tok = d.idToken; this.till = Date.now() + (+d.expiresIn || 3600) * 1000; this.note();
       this.other = !mine; await this.sync(); return true;
     } catch (e) { this.tell('fail', this.word(e)); return false; }
