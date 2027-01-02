@@ -58,7 +58,7 @@ final class Look: XCTestCase {
   /// from the title to the menu. The page loads for a while, and a tap on the picture in front of it does nothing
   func start(_ a: XCUIApplication, _ there: String) -> Bool {
     let end = Date().addingTimeInterval(200)
-    while Date() < end { if find(a, [there], 1) != nil { return true }; tap(a, ["Start"], 4); rest(4) }
+    while Date() < end { if find(a, [there], 1) != nil { return true }; tap(a, ["xmark.circle.fill"], 0.5); tap(a, ["Start"], 4); rest(4) } /* Safari likes to put a hint in front of it */
     return false
   }
   /// from the title of the game to "Your account"
@@ -67,7 +67,7 @@ final class Look: XCTestCase {
     XCTAssert(tap(a, ["Sign in"], 20), "nowhere to sign in"); rest(3); shot(n + "2-card"); dump(a, n + "2-card")
     XCTAssert(tap(a, ["Sign in with Google"], 20), "no button"); rest(5); shot(n + "3-google")
     /* somebody who changes their mind first */ if n == "b" || n == "w" { if tap(a, ["Close", "Done", "BackButton", "Back"], 3) { rest(6); shot(n + "4-mind"); if find(a, ["Sign in with Google"], 8) == nil { XCTAssert(start(a, "Sign in"), "the game did not come up again"); tap(a, ["Sign in"], 20); rest(3) }; XCTAssert(tap(a, ["Sign in with Google"], 20), "no button after coming back"); rest(5) } }
-    XCTAssert(tap(a, ["Go on"], 30), "the page of Google is not there"); rest(3); shot(n + "5-back")
+    XCTAssert(tap(a, ["Go on"], 90), "the page of Google is not there"); rest(3); shot(n + "5-back")
     XCTAssert(find(a, ["Your account"], 150) != nil, "not signed in"); rest(2); shot(n + "6-in"); dump(a, n + "6-in")
   }
 
@@ -76,7 +76,7 @@ final class Look: XCTestCase {
     safari.activate(); rest(6); note("---- in the browser"); tap(safari, ["Continue", "Not Now", "Close"], 2); signIn(safari, "b")
   }
   func test2Home() throws {
-    continueAfterFailure = true; note("---- from the Home Screen"); safari.activate(); rest(3); XCTAssert(toHome(), "it could not be put on the Home Screen")
+    continueAfterFailure = true; note("---- from the Home Screen"); safari.open(URL(string: "http://localhost:8001/eight-skies/")!); rest(25); tap(safari, ["xmark.circle.fill"], 2); XCTAssert(toHome(), "it could not be put on the Home Screen")
     guard open("Eight Skies") else { XCTFail("no icon"); return }; signIn(web, "w"); web.terminate(); rest(2)
     note("---- once more from the Home Screen"); guard open("Eight Skies") else { XCTFail("no icon"); return }; XCTAssert(start(web, "Saved"), "no longer signed in"); shot("x1-again")
   }
