@@ -1,0 +1,49 @@
+# Tries out on a made-up iPhone what the website does there: put on the Home Screen,
+# off to another address for signing in, and back again.
+name: iPhone
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['test/iphone/**', '.github/workflows/iphone.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: iphone
+  cancel-in-progress: true
+
+jobs:
+  look:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: test/iphone
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Build the hand that taps
+        run: |
+          mkdir -p /tmp/look && ruby -e "require 'xcodeproj'" 2>/dev/null || gem install xcodeproj --no-document
+          ruby make.rb && xcodebuild -version && xcrun simctl list runtimes | tail -5
+          xcodebuild build-for-testing -project Look.xcodeproj -scheme Look -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/made" -quiet
+      - name: Tap through it
+        run: |
+          (node serve.mjs /tmp/look > /dev/null 2>&1 &) ; sleep 2
+          PHONE=$(xcrun simctl list devices available | grep -m1 'iPhone 17 Pro (' | grep -oE '[0-9A-F]{8}-[0-9A-F-]{27}')
+          xcrun simctl boot "$PHONE" && xcrun simctl bootstatus "$PHONE" -b > /dev/null
+          xcrun simctl openurl "$PHONE" http://localhost:8001/probe/ && sleep 12
+          xcodebuild test-without-building -project Look.xcodeproj -scheme Look -destination "id=$PHONE" -derivedDataPath "$RUNNER_TEMP/made" 2>&1 | tee /tmp/look/xcode.txt | grep -E '^\[look\]|error|failed|passed|Executed' | head -200
+      - name: Keep what was seen
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat /tmp/look/server.txt | grep -v alive | cut -c 1-420 || true
+          cd /tmp/look && for f in *.png; do sips -s format jpeg -s formatOptions 70 -Z 1100 "$f" --out "${f%.png}.jpg" > /dev/null 2>&1 && rm "$f"; done
+          cd /tmp && zip -qr look-web.zip look && gh release upload app look-web.zip --clobber --repo "$GITHUB_REPOSITORY"
