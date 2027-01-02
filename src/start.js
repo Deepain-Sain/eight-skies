@@ -1,5 +1,6 @@
 /* ---- and off we go ---- */
-(() => {
+(async () => {
+  if (window.native) await native.ready; // inside the app: what the phone has kept for us is put back first (app/native.js)
   if (typeof THREE === 'undefined') { $('loadText').textContent = 'The 3D library did not load. Check your connection, then reload.'; return; }
   let game; try { game = window.game = new Game(); } catch (e) { $('load').classList.add('stuck'); $('loadText').textContent = '3D is switched off in this browser right now. That can happen after a crash. Close the browser completely, then open the game again.'; $('loadAgain').hidden = false; $('loadAgain').onclick = () => location.reload(); throw e; }
   const hot = window.claude && window.claude.hot, start = d => { if (d && d.save) Save.load(d.save); game.boot(); };

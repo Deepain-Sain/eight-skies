@@ -279,7 +279,7 @@ class Battle {
 
   /* ---- clock ---- */
   update(dt) {
-    if (this.over) return;
+    if (this.over) return this.wane(dt);
     if (this.cine) return this.runCine(dt);
     this.time += dt;
     for (const u of this.all) { if (!u.ko && u.act) this.tick(u, dt); if (this.cine || this.over) return; }
@@ -288,6 +288,11 @@ class Battle {
     if (this.phase === 'close') { if ((this.wait -= dt) <= 0) this.open(); return; }
     if (this.now && this.now.pet) { this.butting(dt); if (this.over) return; } else if (this.now && this.now.u.act !== this.now) { this.now = null; this.rest = Math.max(this.rest, 0.3); }
     if (!this.now && (this.rest -= dt) <= 0) this.next();
+  }
+  /* It is decided. Whoever is in the middle of a move brings it to its end, and a film runs on, without any further effect: nobody stands frozen in the last blow */
+  wane(dt) {
+    const c = this.cine; if (c) c.t = Math.min(c.t + dt, (c.noon ? RULES.noon.end : RULES.cine.end) - 0.02);
+    for (const u of this.all) { const a = u.act; if (!a || u.ko || a.phase === 'charge') continue; a.t += dt; if (a.phase === 'wind') u.act = null; else if (a.phase === 'strike' && a.t >= a.strike) { a.phase = 'recover'; a.t -= a.strike; } else if (a.phase === 'recover' && a.t >= a.recover) u.act = null; }
   }
   /* Auto, or nobody who could move: the game picks for your team */
   alone(dt) {

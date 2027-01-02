@@ -11,7 +11,7 @@
      halo   a hoop that opens and snaps apart     beam    a lance, or a taut line
      spikes blades that burst out of the stone    column  something is thrown, or rises
      shell  a wall, dome or cage that glows where it meets things
-     ghost  where a fast fighter just was         reticle, path  where an ability will go
+     ghost  where a fast fighter just was         reticle  the ring under whoever an ability will reach
 ------------------------------------------------------------------- */
 const QF = new THREE.Quaternion(), FWD = V(0, 0, 1);
 
@@ -22,9 +22,9 @@ Object.assign(FX.prototype, {
   },
   drop(m) { this.gone(m); m.material.dispose(); const g = m.geometry; if (m.userData.lent) { g.deleteAttribute('position'); g.index = null; } /* the corners belong to every other shape too */ if (m.userData.own) g.dispose(); },
   /* one of each, out of sight, so that the graphics card has built them all before the first is needed */
-  sampler(at) {
-    const o = { life: 0.01 }, w = 'kiln', gone = [], b = V(at.x, at.y + 1, at.z); this.star(at, w, o); this.arc(at, w, o); this.halo(at, w, o); this.halo(at, w, { ...o, dir: UP }); this.front(at, w, o); this.beam(at, b, w, o); this.spikes(at, w, { ...o, n: 3 }); const I = [...Rig3D.live][0]; if (I) this.ghost({ I }, w, o); this.tower(at, w, { ...o, light: 0 }); this.fury(at, w, o); this.splat(at, w, o); this.stream(at, b, w, { n: 2, over: 0.01 }); this.whirl(at, w, o); this.rift(at, b, w, o); this.core(at, w, o); this.rings(at, w, { ...o, n: 1 }); this.gash(at, w, o); this.wipe(w, null, o); this.wash(at, w, o); this.band(w, o);
-    gone.push(this.sign(at, 'guard', w, {}).m, this.sign(at, 'guard', w, { flat: false }).m, this.shell(this.quad(), w).m, this.reticle(w).m); const P = this.path(w); P.set(at, b); gone.push(P.m); this.run(0.01, null, () => gone.forEach(m => this.gone(m)));
+  sampler(at, life = 0.01) {
+    const o = { life }, w = 'kiln', gone = [], b = V(at.x, at.y + 1, at.z); this.star(at, w, o); this.arc(at, w, o); this.halo(at, w, o); this.halo(at, w, { ...o, dir: UP }); this.front(at, w, o); this.beam(at, b, w, o); this.spikes(at, w, { ...o, n: 3 }); const I = [...Rig3D.live][0]; if (I) this.ghost({ I }, w, o); this.tower(at, w, { ...o, light: 0 }); this.fury(at, w, o); this.splat(at, w, o); this.stream(at, b, w, { n: 2, over: 0.01 }); this.whirl(at, w, o); this.rift(at, b, w, o); this.core(at, w, o); this.rings(at, w, { ...o, n: 1 }); this.gash(at, w, o); this.wipe(w, null, o); this.wash(at, w, o); this.band(w, o);
+    gone.push(this.sign(at, 'guard', w, {}).m, this.sign(at, 'guard', w, { flat: false }).m, this.shell(this.quad(), w).m, this.reticle(w).m); this.run(life, null, () => gone.forEach(m => this.gone(m)));
   },
   quad() { return this._quad || (this._quad = new THREE.PlaneGeometry(2, 2)); },
   flat() { return this._flat || (this._flat = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)); },
@@ -139,7 +139,7 @@ Object.assign(FX.prototype, {
   ghost(actor, w, { life = 0.32, k = 1, wait = 0, fill = 0.35 } = {}) {
     if (wait) return this.after(wait, () => this.ghost(actor, w, { life, k, fill })); const I = actor.I, src = I.meshes.shade || I.meshes.gear; if (!src) return; const sk = new THREE.Skeleton(src.skeleton.bones, src.skeleton.boneInverses); sk.update(); sk.computeBoneTexture(); sk.update = () => {};
     const U = { ...this.inks(w, k), fill: { value: fill } }, m = new THREE.SkinnedMesh(src.geometry, new THREE.ShaderMaterial({ ...OVER, uniforms: U, vertexShader: 'varying vec3 n, vp, l; \n#include <skinning_pars_vertex>\nvoid main(){\n#include <skinbase_vertex>\n#include <beginnormal_vertex>\n#include <skinnormal_vertex>\n#include <begin_vertex>\n#include <skinning_vertex>\n l = position; vec4 p = modelViewMatrix * vec4(transformed, 1.); vp = p.xyz; n = normalMatrix * objectNormal; gl_Position = projectionMatrix * p; }',
-      fragmentShader: `varying vec3 n, vp, l; uniform float u, a, sd, time, fill; ${NOISE}${VEIL}${EDGE}${FOUR} void main(){ float f = 1. - abs(dot(normalize(n), normalize(-vp))), no = ns(vec3(l.x * 7., l.y * 3. - time * 3., l.z * 7.)), e = no - u * 1.15 + .12; if (e < 0.) discard; float t = clamp(fill + f * .8, 0., 1.), al = clamp(.30 * (1. - u) + smoothstep(.45, .8, f) * .7, 0., 1.) * cutout() * a; vec3 o = four(t, .10, .55, .86); gl_FragColor = vec4(o * al, al * .9);${OUT}}` })); m.bind(sk, new THREE.Matrix4()); m.frustumCulled = false; m.renderOrder = 3; this.stage.fine.add(m); (this.held || (this.held = [])).push(m); this.run(life, q => { U.u.value = q; }, () => { this.gone(m); m.material.dispose(); if (sk.boneTexture) sk.boneTexture.dispose(); }); return m;
+      fragmentShader: `varying vec3 n, vp, l; uniform float u, a, sd, time, fill; ${NOISE}${VEIL}${EDGE}${FOUR} void main(){ float f = 1. - abs(dot(normalize(n), normalize(-vp))), no = ns(vec3(l.x * 7., l.y * 3. - time * 3., l.z * 7.)), e = no - u * 1.15 + .12; if (e < 0.) discard; float t = clamp(fill + f * .8, 0., 1.), al = clamp(.30 * (1. - u) + smoothstep(.45, .8, f) * .7, 0., 1.) * cutout() * a; vec3 o = four(t, .10, .55, .86); gl_FragColor = vec4(o * al, al * .9);${OUT}}` })); m.bind(sk, new THREE.Matrix4()); m.frustumCulled = false; m.boundingSphere = src.boundingSphere || src.geometry.boundingSphere; /* or it would be measured point by point */ m.renderOrder = 3; this.stage.fine.add(m); (this.held || (this.held = [])).push(m); this.run(life, q => { U.u.value = q; }, () => { this.gone(m); m.material.dispose(); if (sk.boneTexture) sk.boneTexture.dispose(); }); return m;
   },
 
   /* where an ability will land: brackets that close in on someone, or a ring around a friend */
@@ -150,21 +150,6 @@ Object.assign(FX.prototype, {
       else { float d = abs(r - .84) - .035, w2 = fract(r * 1.2 - time * .55); al = max(edge(-d), edge(.02 - abs(w2 - .5) * .5) * step(r, .80) * .0); ink = edge(.03 - d); soft = .20 * smoothstep(.95, .4, r) + .25 * smoothstep(.12, 0., abs(r - fract(time * .5) * .82)) * step(r, .82); o = c2; }
       float cv = max(al, ink * .75), q = veil(.02) * a * clamp(on * 3., 0., 1.); vec3 z = c0 * (cv - al) + o * al + c1 * soft; gl_FragColor = vec4(z * q, clamp(cv + soft * .35, 0., 1.) * q);${OUT}}`, { order: 2 });
     m.scale.setScalar(r); m.position.y = 0.028; const api = { m, U, set: p => m.position.set(p.x, 0.028, p.z), end: (sec = 0.18) => { if (api.off) return; api.off = 1; const a0 = U.a.value; this.run(sec, u => { U.a.value = a0 * (1 - u); m.scale.setScalar(r * (1 + 0.25 * u)); }, () => this.drop(m)); } }; this.run(0.22, u => { U.on.value = easeOut(u); }); return api;
-  },
-
-  /* a line from here to there. kind: 0 along the floor with arrows, 1 through the air as beads, 2 a straight sight line */
-  path(w, { kind = 0, wide = 0.20, k = 1 } = {}) {
-    const n = 48, P = new THREE.BufferAttribute(new Float32Array(n * 6), 3), Q = new THREE.BufferAttribute(new Float32Array(n * 4), 2), ix = []; for (let i = 0; i < n - 1; i++) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } const g = new THREE.BufferGeometry(); g.setAttribute('position', P); g.setAttribute('uv', Q); g.setIndex(ix);
-    const U = { ...this.inks(w, k), kind: { value: kind }, len: { value: 1 }, on: { value: 0 }, asp: { value: wide } };
-    const m = this.craft('path', g, U, 'varying vec2 q; void main(){ q = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      `varying vec2 q; uniform float a, kind, len, on, time, asp; void main(){ float y = q.y * 2. - 1., x = q.x, ends = smoothstep(.0, .35, x) * smoothstep(len, len - .30, x) * step(x, on * len), al = 0., cv = 0.; vec3 o = c2;
-      if (kind < .5) { float f = fract(x / .34 - time * 1.5 + abs(y) * .30), ch = edge(.23 - abs(f - .30)) * edge(.62 - abs(y)), sd = edge(.05 - abs(abs(y) - .90)); al = max(ch, sd * .55); cv = max(al, edge(1. - abs(y)) * .34); o = mix(c1, mix(c1, c2, .62) * (1. + .5 * smoothstep(.2, .0, abs(f - .34))), ch); }
-      else if (kind < 1.5) { float s = .17, f = (fract(x / s - time * 2.2) - .5) * s, d = length(vec2(f, y * asp)) - .030; al = edge(-d); cv = edge(.018 - d) * .85; o = mix(c1, c2, .75) * 1.15; }
-      else { float f = step(.35, fract(x / .30 - time * 3.)); al = edge(.30 - abs(y)) * (.35 + .65 * f); cv = max(al, edge(.75 - abs(y)) * .4); o = mix(c1, c2 * 1.1, f); }
-      float qk = ends * a * cutout(); vec3 z = mix(c0 * cv, o, al); gl_FragColor = vec4(z * qk, cv * qk);${OUT}}`, { order: 3 }); m.userData.own = 1;
-    const p = V(0, 0, 0), s = V(0, 0, 0), eye = V(0, 0, 0), t = V(0, 0, 0), pts = Array.from({ length: n }, () => V(0, 0, 0));
-    const api = { m, U, set: (from, to, lift = 0.5) => { let L = 0; for (let i = 0; i < n; i++) { const f = i / (n - 1); pts[i].copy(from).lerp(to, f); if (kind === 1) pts[i].y += Math.sin(f * Math.PI) * lift; if (kind === 0) pts[i].y = 0.03; } for (let i = 0; i < n; i++) { p.copy(pts[i]); t.copy(pts[Math.min(n - 1, i + 1)]).sub(pts[Math.max(0, i - 1)]).normalize(); if (kind === 0) s.set(-t.z, 0, t.x).multiplyScalar(wide); else { eye.copy(this.stage.cam.position).sub(p); s.copy(t).cross(eye).normalize().multiplyScalar(wide * (kind === 2 ? 0.35 : 1)); } if (i) L += pts[i].distanceTo(pts[i - 1]); P.setXYZ(i * 2, p.x + s.x, p.y + s.y, p.z + s.z); P.setXYZ(i * 2 + 1, p.x - s.x, p.y - s.y, p.z - s.z); Q.setXY(i * 2, L, 0); Q.setXY(i * 2 + 1, L, 1); } P.needsUpdate = Q.needsUpdate = true; U.len.value = L; },
-      end: (sec = 0.18) => { if (api.off) return; api.off = 1; const a0 = U.a.value; this.run(sec, u => { U.a.value = a0 * (1 - u); }, () => this.drop(m)); } }; this.run(0.28, u => { U.on.value = easeOut(u) * 1.01; }); return api;
   },
 });
 const TMPV = V(0, 0, 0);

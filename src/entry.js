@@ -78,10 +78,12 @@ const BOW = { kit: 'habit', sionna: 'habit', brannoch: 'habit', cairn: 'habit', 
     if (!who.length) return; const fx = this.fx, k = keepsake(fx), S = stage_(this, who[0], { entry: 1, key: 'quick', mv: { key: 'quick', hits: [1] } }, 1, k), P = S.say = new Say(S), { on } = Inked, T = 7;
     fx.run(T, (u, t) => { if (!k.used) return; S.T = S.ts = t; k.place(at, F > 0 ? 0 : Math.PI, 1); k.begin(t + 1); P.start(); who.forEach((a, i) => { const [r, shape, size] = rain_(a.id), p = k.in(a.home), g = on(t, 0.15 + 0.35 * i, T - 0.1, 0.9, 1.6); P.drift(r, [p.x, 0, p.z], g, { how: 'rain', shape, n: 44, r0: 1.35, y0: 4.4, spd: 1.25, dir: [0, -1, 0], size: size * 1.1, spin: 2.5, wob: 0.5 }); P.glow(r, [p.x, 0.9, p.z - 0.6], 1.6, 0.25 * g); }); k.end(); }, () => letGo(fx, k));
   };
-  /* everything their entrance is drawn with goes to the graphics card beforehand. Is it all there? */
-  View.prototype.entryReady = function (id, me = this.actors.find(a => a)) {
-    const W = wayOf(id), st = this.stage, w = st.works; if (!W || !W.draw || !me || w.open || st.lost) return true; const fx = this.fx, k = keepsake(fx), act = { entry: 1, key: 'quick', mv: { key: 'quick', style: 'melee', hits: [1] } }, S = stage_(this, me, act, 1, k); S.id = id; const P = S.say = new Say(S), e = { A: me.home.clone().add(V(0, 0, -3)), B: me.home.clone(), T: 1, side: 1, g: 0, s: -1 }; let all = true;
-    try { for (const [g, s] of [[0.12, -1], [0.45, -1], [0.75, -1], [1, 0.05], [1, 0.4]]) { e.g = g; e.s = s; S.T = S.ts = Math.min(1, g) + Math.max(0, s); k.place(e.A, 0, 1); k.begin(S.T + 1); P.start(); drawn_(S, W, e); k.end(); } for (const x of k.all) x.o.traverse(m => { if (m.isMesh && m.material && !w.ready(m, st.scene)) all = false; }); } catch (x) { /* then it shows a little later */ }
-    k.o.visible = false; letGo(fx, k); return all;
+  /* everything their entrance is drawn with goes to the graphics card beforehand. Is it all there? (ahead: somebody waits for just this) */
+  View.prototype.entryReady = function (id, me, ahead) { const g = this.entering(id, me, ahead); for (;;) { const r = g.next(); if (r.done) return r.value; } };
+  /* the same in six steps, for whoever has time for one step with every picture */
+  View.prototype.entering = function* (id, me = this.actors.find(a => a), ahead = false) {
+    const W = wayOf(id), st = this.stage, w = st.works, seen = 'in ' + id; if (!W || !W.draw || !me || w.open || st.lost || w.warmed.has(seen)) return true; const fx = this.fx, k = keepsake(fx), mine = k.used, act = { entry: 1, key: 'quick', mv: { key: 'quick', style: 'melee', hits: [1] } }, S = stage_(this, me, act, 1, k); S.id = id; const P = S.say = new Say(S), e = { A: me.home.clone().add(V(0, 0, -3)), B: me.home.clone(), T: 1, side: 1, g: 0, s: -1 }; let all = true;
+    try { for (const [g, s] of [[0.12, -1], [0.45, -1], [0.75, -1], [1, 0.05], [1, 0.4]]) { e.g = g; e.s = s; S.T = S.ts = Math.min(1, g) + Math.max(0, s); k.place(e.A, 0, 1); k.begin(S.T + 1); P.start(); drawn_(S, W, e); k.end(); k.o.visible = false; yield; if (k.used !== mine) return false; /* the field was cleared meanwhile, and the box is somebody else's */ } for (const x of k.all) x.o.traverse(m => { if (m.isMesh && m.material && !w.ready(m, st.scene, ahead)) all = false; }); } catch (x) { /* then it shows a little later */ }
+    k.o.visible = false; letGo(fx, k); if (all) w.warmed.add(seen); return all;
   };
 }

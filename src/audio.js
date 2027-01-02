@@ -6,10 +6,11 @@
 const Sound = {
   on: true, music: true, ctx: null, sky: 'dawn', heat: 0,
   start() { // must follow a tap
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
-    const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
-    try { this.wire(this.ctx = new A()); this.next = this.ctx.currentTime + 0.1; this.step = 0; this.timer = setInterval(() => this.play(), 60); this.mix(); } catch (e) { this.ctx = null; }
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; } this.ready(); if (!this.made) return;
+    try { const c = this.ctx = this.made; if (c.state === 'suspended') c.resume(); this.next = c.currentTime + 0.1; this.step = 0; this.timer = setInterval(() => this.play(), 60); this.mix(); } catch (e) { this.ctx = null; }
   },
+  /* the room and everything in it takes a moment to build: behind the curtain, so that the first tap does not have to wait for it. Until that tap nothing is heard, and ctx stays empty */
+  ready() { if (this.made) return; const A = window.AudioContext || window.webkitAudioContext; if (!A) return; try { const c = new A(); this.wire(c); this.made = c; } catch (e) { this.made = null; } },
   wire(c) { // two buses into one room and one gentle limiter
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -15; comp.knee.value = 12; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.18; const soft = c.createWaveShaper(), cv = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = i / 512 - 1; cv[i] = Math.tanh(x * 1.5) / Math.tanh(1.5) * 0.92; } soft.curve = cv; const trim = c.createGain(); trim.gain.value = 0.62; comp.connect(trim); trim.connect(soft); soft.connect(c.destination);
     const n = c.createBuffer(1, c.sampleRate, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this.noiseBuf = n;

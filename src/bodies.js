@@ -204,16 +204,16 @@ const Bodies = {
   loop(L, back) { const e = L[L.length - 1][0], n = L.map(([t, k]) => ({ t, ...k })); if (L.length === 1) return [...n, { ...L[0][1], t: 1.2 }, { ...L[0][1], t: 2.4 }]; return [...n, { ...L[0][1], t: e + (L.length > 2 ? Math.max(0.3, e / (L.length - 1)) : e) }]; },
   /* one after the other, so that nothing stands still while they are made */
   *make(a) {
-    const M = BODY[a.id], C = a.clips; if (!M || a.lived || !C.idle) return; a.lived = 1; const bake = (n, k, o) => { try { return Poser.bake(a, n, k, o); } catch (e) { console.warn('Eight Skies: no motion of their own for ' + a.id + ' ' + n, e.message); return null; } };
-    if (M.idle) { const c = bake('stand', Bodies.loop(M.idle), { over: 'idle', loop: true, rate: 1, soft: 0.5 }); if (c) { C.idle0 = C.idle; C.idle = c; } yield; }
-    const h = M.hit, e = h[h.length - 1][0]; { const c = bake('hit', [...Bodies.list(h), { t: e + 0.22 }], { soft: 0.6 }); if (c) c.peak = h[0][0]; yield; const b = bake('hit2', [...Bodies.list(h, 1.6, 1.45), { t: e * 1.45 + 0.34 }], { soft: 0.8 }); if (b) b.peak = h[0][0] * 1.45; yield; }
-    bake('stun', Bodies.loop(M.stun), { loop: true, rate: 0, soft: 1 }); yield; bake('guard', Bodies.loop(M.guard), { loop: true, rate: 0, soft: 0 }); yield; { const L = M.habit, z = L[L.length - 1][0]; bake('habit', [...Bodies.list(L), { t: z + 0.6 }], { soft: 1.2 }); } yield;
-    for (const W of [WAYS[a.id], ENTRY[a.id]]) { if (W) for (const n in W.poses) { const [L, o] = W.poses[n]; if (o.over && !C[o.over]) o.over = 'idle'; bake(n, o.loop ? (o.over && o.over !== 'idle' ? [{ ...L[0][1], t: 0 }, { ...L[0][1], t: (C[o.over].n - 1) / C[o.over].fps }] : Bodies.loop(L)) : Bodies.list(L), o); yield; } }
+    const M = BODY[a.id], C = a.clips; if (!M || a.lived || !C.idle) return; a.lived = 1; const bake = function* (n, k, o) { try { return yield* Poser.slowly(a, n, k, o); } catch (e) { console.warn('Eight Skies: no motion of their own for ' + a.id + ' ' + n, e.message); return null; } };
+    if (M.idle) { const c = yield* bake('stand', Bodies.loop(M.idle), { over: 'idle', loop: true, rate: 1, soft: 0.5 }); if (c) { C.idle0 = C.idle; C.idle = c; } yield; }
+    const h = M.hit, e = h[h.length - 1][0]; { const c = yield* bake('hit', [...Bodies.list(h), { t: e + 0.22 }], { soft: 0.6 }); if (c) c.peak = h[0][0]; yield; const b = yield* bake('hit2', [...Bodies.list(h, 1.6, 1.45), { t: e * 1.45 + 0.34 }], { soft: 0.8 }); if (b) b.peak = h[0][0] * 1.45; yield; }
+    yield* bake('stun', Bodies.loop(M.stun), { loop: true, rate: 0, soft: 1 }); yield; yield* bake('guard', Bodies.loop(M.guard), { loop: true, rate: 0, soft: 0 }); yield; { const L = M.habit, z = L[L.length - 1][0]; yield* bake('habit', [...Bodies.list(L), { t: z + 0.6 }], { soft: 1.2 }); } yield;
+    for (const W of [WAYS[a.id], ENTRY[a.id]]) { if (W) for (const n in W.poses) { const [L, o] = W.poses[n]; if (o.over && !C[o.over]) o.over = 'idle'; yield* bake(n, o.loop ? (o.over && o.over !== 'idle' ? [{ ...L[0][1], t: 0 }, { ...L[0][1], t: (C[o.over].n - 1) / C[o.over].fps }] : Bodies.loop(L)) : Bodies.list(L), o); yield; } }
     { const X = MOTION[a.id] || {}; for (const n in X) { const m = X[n];
-      if (n === 'call') bake('call', Bodies.list(m), { soft: 0.7, stay: 1 });
-      else if (n === 'win') { if (m.loop) bake('win', [...Bodies.list(m.k), { ...m.k[0][1], t: m.k[m.k.length - 1][0] + (m.k[1][0] - m.k[0][0]) }], { loop: true, rate: 0, soft: 0.5 }); else bake('win', Bodies.list(m), { soft: 1, stay: 1 }); }
-      else if (n === 'ko') { const L = (C.ko.n - 1) / C.ko.fps, late = L > 3, rate = late ? 1.63 : 1, at = late ? 1.5 : 0, T = Math.min(2.6, (L - at) / rate), e = m[m.length - 1][0]; bake('ko', Bodies.list(m), { over: 'ko', at, rate, T, until: e, fade: 0.40, soft: 0.4, stay: 1 }); }
-      else { const e = m.k[m.k.length - 1][0]; bake(a.id === 'kit' ? 'own2' : n, [...Bodies.list(m.k), { t: e + 0.45 }], { h: [m.h], a: m.a, soft: 0.5 }); }
+      if (n === 'call') yield* bake('call', Bodies.list(m), { soft: 0.7, stay: 1 });
+      else if (n === 'win') { if (m.loop) yield* bake('win', [...Bodies.list(m.k), { ...m.k[0][1], t: m.k[m.k.length - 1][0] + (m.k[1][0] - m.k[0][0]) }], { loop: true, rate: 0, soft: 0.5 }); else yield* bake('win', Bodies.list(m), { soft: 1, stay: 1 }); }
+      else if (n === 'ko') { const L = (C.ko.n - 1) / C.ko.fps, late = L > 3, rate = late ? 1.63 : 1, at = late ? 1.5 : 0, T = Math.min(2.6, (L - at) / rate), e = m[m.length - 1][0]; yield* bake('ko', Bodies.list(m), { over: 'ko', at, rate, T, until: e, fade: 0.40, soft: 0.4, stay: 1 }); }
+      else { const e = m.k[m.k.length - 1][0]; yield* bake(a.id === 'kit' ? 'own2' : n, [...Bodies.list(m.k), { t: e + 0.45 }], { h: [m.h], a: m.a, soft: 0.5 }); }
       yield; } }
     Poser.free(a);
   },

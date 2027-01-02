@@ -19,7 +19,7 @@
 ------------------------------------------------------------------- */
 const RELAYS = {
   near: ['wss://relay.primal.net', 'wss://nos.lol', 'wss://relay.snort.social', 'wss://nostr.mom', 'wss://offchain.pub'],
-  far: ['wss://nostr.bitcoiner.social', 'wss://yabu.me', 'mqtt:broker.hivemq.com:8884/mqtt', 'mqtt:broker.emqx.io:8084/mqtt', 'mqtt:test.mosquitto.org:8081/mqtt'], // only when the near ones are not enough
+  far: ['wss://nostr.bitcoiner.social', 'wss://purplerelay.com', 'mqtt:broker.hivemq.com:8884/mqtt', 'mqtt:broker.emqx.io:8084/mqtt', 'mqtt:test.mosquitto.org:8081/mqtt'], // only when the near ones are not enough
 };
 /* no vowels, so that no code is a word; nothing that looks like something else */
 const Code = {

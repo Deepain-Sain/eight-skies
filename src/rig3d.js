@@ -4,21 +4,28 @@ const Load = {
   sizes: {}, got: 0, need: 0, on: null,
   plan(files, on) { this.got = 0; this.need = files.reduce((s, f) => s + (this.sizes[f] || 1e5), 0) || 1; this.on = on; }, // what the bar should count
   add(n) { this.got += n; if (this.on) this.on(Math.min(1, this.got / this.need)); },
-  async json(base, f) {
-    const r = await fetch(base + f); if (!r.ok) throw new Error('missing ' + f); if (!r.body || !r.body.getReader) { const j = await r.json(); this.add(this.sizes[f] || 0); return j; }
-    const rd = r.body.getReader(), parts = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; this.add(value.length); } const all = new Uint8Array(n); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; } return JSON.parse(new TextDecoder().decode(all));
+  async file(base, f) { // the bytes, counted as they come in
+    const r = await fetch(base + f); if (!r.ok) throw new Error('missing ' + f); if (!r.body || !r.body.getReader) { const b = await r.arrayBuffer(); this.add(this.sizes[f] || 0); return new Uint8Array(b); }
+    const rd = r.body.getReader(), parts = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; this.add(value.length); } const all = new Uint8Array(n); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; } return all;
   },
   async image(base, f) { const i = await Rig3D.image(base + f); this.add(this.sizes[f] || 0); return i; },
 };
 /* the curtain is down: nobody is watching, work may take its time */
 const curtain = () => { const e = document.getElementById('load'); return !!e && !e.hidden; };
-/* Long sums in small bites, one after every picture: nobody should notice that somebody is being unpacked while they play. */
+/* Long sums in small bites: nobody should notice that somebody is being unpacked while they look on. The game's own loop says when.
+   As soon as a picture is finished it tells how much time there is until the next one (turn, called in ui.js), and a bite is never longer than that.
+   rush: somebody is waiting for it. hold: not now, a fight is on */
 const Bite = {
-  at: 0, L: [], rush: 0, size: 4, // rush: somebody is waiting for it. size: about a quarter of the time a picture takes here, at least 4 ms
-  due() { return !Pics.sync && performance.now() - this.at > (curtain() ? 40 : this.rush ? this.size * 2.5 : this.size); },
-  rest() { return new Promise(r => { this.L.push(r); if (this.L.length === 1) this.next(); }); },
-  next() { let done = false; const t0 = performance.now(), go = () => { if (done) return; done = true; const n = performance.now(); this.size = Math.max(4, Math.min(240, (n - t0) * 0.27)); this.at = n; const r = this.L.shift(); if (this.L.length) this.next(); r(); }; if (document.hidden || curtain()) { setTimeout(go, 0); return; } const look = () => { if (done) return; if (!this.rush && (this.hold() || performance.now() - this.at < 10)) { requestAnimationFrame(look); return; } setTimeout(go, 0); }; requestAnimationFrame(look); setTimeout(() => { if (!this.hold()) go(); }, 1500); },
-  hold: () => false, // set by the game: true while a move, a film or an opening plays, and nothing else should happen then
+  at: 0, room: 3, L: [], rush: 0, dry: 0, led: -1e9,
+  due() { return !Pics.sync && performance.now() - this.at > (curtain() ? 40 : this.room); },
+  rest() { return new Promise(r => { this.L.push(r); this.look(); }); },
+  /* ms: what is left of this picture's time. A machine that never has any to spare gives a little of every eighth picture */
+  turn(ms) { this.led = performance.now(); if (!this.L.length || (!this.rush && this.hold())) return; const n = this.rush ? Math.max(3, Math.min(8, ms * 1.3)) : Math.min(4, ms - 0.4); if (n < 0.8 && ++this.dry < 8) return; this.dry = 0; this.room = Math.max(1.2, n); this.post(); },
+  post() { if (!this.port) { const c = new MessageChannel(); c.port1.onmessage = () => this.go(); this.port = c.port2; } this.port.postMessage(0); }, // after the picture has been handed over, not before
+  go() { const r = this.L.shift(); this.at = performance.now(); if (r) r(); this.look(); },
+  /* as long as no loop is running (behind the curtain, in a window nobody sees) a clock takes its place */
+  look() { if (this.timer || !this.L.length) return; const calm = curtain() || document.hidden; this.timer = setTimeout(() => { this.timer = 0; if (!this.L.length) return; if (curtain() || document.hidden || performance.now() - this.led > 400) { if (this.rush || !this.hold()) { this.room = document.hidden ? 60 : 12; this.go(); return; } } this.look(); }, calm ? 0 : 120); },
+  hold: () => false, // set by the game
 };
 /* Pictures. Left alone, a browser unpacks a picture at the moment it goes to the graphics card, on the very thread that draws the game: 40 to 160 ms each,
    and everything stands still. So they are unpacked ahead, on a thread of their own, and handed over one with every frame.
@@ -29,18 +36,25 @@ const Bite = {
      drop(t)                off the card again; the file stays
      again()                after the 3D picture was lost: everything that was there goes back */
 const Pics = {
-  r: null, sync: !!window.__TEST__ && !window.__GENTLE__ /* the workshop does it the simple way */, all: new Set(), wait: [], q: [], out: 0, age: 0, at: 0, of: new WeakMap(),
+  r: null, sync: !!window.__TEST__ && !window.__GENTLE__ /* the workshop does it the simple way */, all: new Set(), wait: [], q: [], out: 0, age: 0, of: new WeakMap(),
   /* older Safari and Firefox cannot unpack a picture upside down */
   able: typeof createImageBitmap === 'function' && (() => { const u = navigator.userAgent, m = /Version\/(\d+)[\d.]* .*Safari/.exec(u), i = /iP(?:hone|ad|od).* OS (\d+)_/.exec(u), f = /Firefox\/(\d+)/.exec(u); return !(m && !/Chrom/.test(u) && +m[1] < 17) && !(i && +i[1] < 17) && !(f && +f[1] < 98); })(),
-  async make(base, f, { flip = false, srgb = false, red = false, aniso = 4, mips = true } = {}) {
+  async make(base, f, { flip = false, srgb = false, red = false, aniso = 4, mips = true, skin = false } = {}) {
     const t = new THREE.Texture(); t.flipY = flip; t.anisotropy = aniso; t.colorSpace = srgb ? 'srgb' : ''; if (red) t.format = THREE.RedFormat; if (!mips) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
-    const p = t.userData.pic = { f, on: false, way: null, n: 0, blob: null }; if (!this.sync && this.able) { try { const r = await fetch(base + f); if (r.ok) p.blob = await r.blob(); } catch (e) { /* then the simple way */ } }
+    const p = t.userData.pic = { f, base, on: false, way: null, n: 0, blob: null, bad: 0, skin }; if (!this.sync && this.able) { try { const r = await fetch(base + f); if (r.ok) p.blob = await r.blob(); } catch (e) { /* then the simple way */ } }
     if (!p.blob) { t.image = await Rig3D.image(base + f); t.needsUpdate = true; p.on = true; } else this.all.add(t); Load.add(Load.sizes[f] || 0); return t;
   },
   send(t) { const p = t && t.userData.pic; if (!p || p.on || !p.blob) return Promise.resolve(t); if (p.way) return p.way; const n = ++p.n; return (p.way = new Promise(ok => { this.wait.push({ t, p, n, ok }); this.more(); })); },
-  more() { while (this.out < 4 && this.wait.length) { const J = this.wait.shift(); if (J.p.n !== J.n) { J.ok(J.t); continue; } this.out++; this.unpack(J.p.blob, J.t.flipY).then(b => { J.b = b; this.q.push(J); this.next(); }, e => { this.out--; J.p.way = null; console.warn('picture ' + J.p.f, e); J.ok(J.t); this.more(); }); } },
+  more() { while (this.out < 4 && this.wait.length) { const J = this.wait.shift(); if (J.p.n !== J.n) { J.ok(J.t); continue; } this.out++; this.unpack(J.p.blob, J.t.flipY).then(b => { J.b = b; this.q.push(J); this.next(); }, e => { this.out--; this.torn(J, e); this.more(); }); } },
+  /* one that cannot be unpacked: its file is fetched again and it gets three more tries; after that a plain surface takes its place. Nobody is left without a face, or out of the picture */
+  async torn(J, e) {
+    const { t, p } = J, k = ++p.bad; console.warn('picture ' + p.f, e); if (k > 3) { const c = J.b = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 4; g.fillStyle = p.skin ? '#a97f62' : '#808080'; g.fillRect(0, 0, 4, 4); this.out++; this.q.push(J); return this.next(); }
+    await new Promise(r => setTimeout(r, 250 * k)); try { const r = await fetch(p.base + p.f); if (r.ok) p.blob = await r.blob(); } catch (e) { /* the old one again */ } this.wait.push(J); this.more();
+  },
   async unpack(blob, flip) { const o = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }; if (flip) o.imageOrientation = 'flipY'; try { return await createImageBitmap(blob, o); } catch (e) { const u = URL.createObjectURL(blob); try { return await Rig3D.image(u); } finally { URL.revokeObjectURL(u); } } },
-  next() { if (this.due || !this.q.length) return; this.due = true; let done = false; const go = () => { if (done) return; done = true; this.due = false; this.turn(); this.next(); }; if (document.hidden) { setTimeout(go, 20); return; } const look = () => { if (done) return; if (!curtain() && performance.now() - this.at < 10) requestAnimationFrame(look); else go(); }; requestAnimationFrame(look); setTimeout(go, 250); },
+  /* the game's loop hands them over, a strip or two with every picture (step); where no loop is running a clock does */
+  next() { if (this.due || !this.q.length) return; this.due = true; const go = () => { this.due = false; if (!this.q.length) return; if (curtain() || document.hidden || performance.now() - Bite.led > 250) this.turn(curtain() ? 30 : 12); this.next(); }; setTimeout(go, curtain() ? 0 : 60); },
+  step(ms) { if (this.q.length && !this.r.getContext().isContextLost()) this.turn(Math.max(0.9, Math.min(3, ms * 0.6))); },
   /* has the card really caught up with everything it was given? */
   async settled(most = 2.5) { if (this.sync || !this.r) return; const gl = this.r.getContext(); if (gl.isContextLost() || !gl.fenceSync) return; const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t0 = performance.now(); gl.flush(); while (performance.now() - t0 < most * 1000 && !gl.isContextLost() && gl.getSyncParameter(f, gl.SYNC_STATUS) !== gl.SIGNALED) await new Promise(r => setTimeout(r, 12)); gl.deleteSync(f); const d = performance.now() - t0; if (d > 60) Diag.say('waited for the card', d); },
   /* the next strip of a picture; true when all of it is there. Nothing here waits for the card */
@@ -50,15 +64,15 @@ const Pics = {
       J.age = this.age; J.y = 0; J.tex = gl.createTexture(); r.state.bindTexture(gl.TEXTURE_2D, J.tex, gl.TEXTURE0); const mips = t.generateMipmaps, set = (k, v) => gl.texParameteri(gl.TEXTURE_2D, k, v), wrap = v => (v === THREE.RepeatWrapping ? gl.REPEAT : gl.CLAMP_TO_EDGE); set(gl.TEXTURE_WRAP_S, wrap(t.wrapS)); set(gl.TEXTURE_WRAP_T, wrap(t.wrapT)); set(gl.TEXTURE_MAG_FILTER, gl.LINEAR); set(gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
       const X = r.extensions.get('EXT_texture_filter_anisotropic'); if (X && t.anisotropy > 1) gl.texParameterf(gl.TEXTURE_2D, X.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(t.anisotropy, r.capabilities.getMaxAnisotropy())); gl.texStorage2D(gl.TEXTURE_2D, mips ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1, red ? gl.R8 : t.colorSpace === 'srgb' ? gl.SRGB8_ALPHA8 : gl.RGBA8, w, h);
     } else r.state.bindTexture(gl.TEXTURE_2D, J.tex, gl.TEXTURE0);
-    const n = Math.min(h - J.y, Math.max(16, Math.round((1 << 19) / w))); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, J.y); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, J.y, w, n, form, gl.UNSIGNED_BYTE, b); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); J.y += n; if (J.y < h) return false;
+    const n = Math.min(h - J.y, Math.max(8, Math.round((curtain() ? 1 << 19 : 1 << 17) / w))); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, J.y); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, J.y, w, n, form, gl.UNSIGNED_BYTE, b); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); J.y += n; if (J.y < h) return false;
     if (t.generateMipmaps) gl.generateMipmap(gl.TEXTURE_2D); r.properties.get(t).__webglTexture = J.tex; r.info.memory.textures++; return true;
   },
-  turn() {
-    const r = this.r; this.at = performance.now(); if (r.getContext().isContextLost()) return; const t0 = this.at, most = curtain() ? 30 : Math.max(2.5, Math.min(120, (t0 - (this.was || t0)) * 0.18)); this.was = t0;
+  turn(most) {
+    const r = this.r; if (r.getContext().isContextLost()) return; const t0 = performance.now();
     do {
       const J = this.q[0], { t, p, b, ok } = J, w = b.width, h = b.height; if (p.n === J.n) { if (b.close) { if (!this.strip(J)) continue; } else { t.image = b; t.needsUpdate = true; r.initTexture(t); } t.version = 0; /* it is there, and nobody looks for its file again */ t.image = { width: w, height: h }; p.on = true; p.way = null; } else if (J.tex) r.getContext().deleteTexture(J.tex);
       this.q.shift(); this.out--; if (b.close) b.close(); Diag.news.push('picture ' + p.f); ok(t);
-    } while (this.q.length && performance.now() - t0 < most); if (!this.q.length) this.was = 0; r.state.unbindTexture(); const d = performance.now() - t0; if (d > 25) Diag.say('pictures handed over', d); this.more();
+    } while (this.q.length && performance.now() - t0 < most); r.state.unbindTexture(); const d = performance.now() - t0; if (d > 25) Diag.say('pictures handed over', d); this.more();
   },
   need(m, L) { L = L.filter(t => t && t.userData.pic); if (L.length) this.of.set(m, L); return m; },
   here(m) { const L = this.of.get(m); if (!L) return true; let ok = true; for (const t of L) if (!t.userData.pic.on) { this.send(t); ok = false; } return ok; },
@@ -68,30 +82,7 @@ const Pics = {
 const Rig3D = (() => {
   // smoothed edges can read colours from just outside a triangle: keep every pixel in a sane range
   THREE.ShaderChunk.opaque_fragment = 'outgoingLight = dot(outgoingLight, vec3(1.)) < 1e5 ? clamp(outgoingLight, vec3(0.), vec3(60.)) : vec3(.04);\n' + THREE.ShaderChunk.opaque_fragment;
-  const T = THREE, bytes = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
-  const bigBytes = async s => { if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s); const N = 1 << 18, L = [], u = new Uint8Array(Math.ceil(s.length / 4) * 3); let n = 0; for (let i = 0; i < s.length; i += N) { const b = atob(s.slice(i, i + N)); for (let k = 0; k < b.length; k++) u[n++] = b.charCodeAt(k); if (Bite.due()) await Bite.rest(); } return u.subarray(0, n); };
-  /* A packed file keeps all its columns in one squeezed block. Each column is stored as folded steps from the value before it, low bytes first. */
-  async function inflate(u) {
-    try { const s = new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate')); return new Uint8Array(await new Response(s).arrayBuffer()); } catch (e) { return slowInflate(u); }
-  }
-  function slowInflate(src) { // for browsers without the built-in one
-    let i = 2, bb = 0, bn = 0, o = new Uint8Array(src.length * 4), n = 0; const need = k => { if (n + k > o.length) { const q = new Uint8Array(Math.max(o.length * 2, n + k)); q.set(o.subarray(0, n)); o = q; } }, bits = k => { while (bn < k) { bb |= src[i++] << bn; bn += 8; } const v = bb & ((1 << k) - 1); bb >>>= k; bn -= k; return v; };
-    const tree = L => { const c = new Uint16Array(16), s = new Uint16Array(L.length), f = new Uint16Array(16); for (const l of L) c[l]++; c[0] = 0; for (let k = 1; k < 16; k++) f[k] = f[k - 1] + c[k - 1]; for (let k = 0; k < L.length; k++) if (L[k]) s[f[L[k]]++] = k; return { c, s }; }, read = t => { let code = 0, first = 0, at = 0; for (let k = 1; k < 16; k++) { code |= bits(1); const m = t.c[k]; if (code - m < first) return t.s[at + code - first]; at += m; first = (first + m) << 1; code <<= 1; } throw new Error('packed file'); };
-    const LB = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258], LX = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0], DB = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577], DX = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
-    for (let last = 0; !last;) { last = bits(1); const type = bits(2); if (!type) { bb = bn = 0; const l = src[i] | src[i + 1] << 8; i += 4; need(l); o.set(src.subarray(i, i + l), n); n += l; i += l; continue; } let lt, dt; if (type === 1) { lt = tree(Array.from({ length: 288 }, (_, k) => k < 144 ? 8 : k < 256 ? 9 : k < 280 ? 7 : 8)); dt = tree(new Array(30).fill(5)); } else { const a = bits(5) + 257, b = bits(5) + 1, c = bits(4) + 4, cl = new Array(19).fill(0), ord = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]; for (let k = 0; k < c; k++) cl[ord[k]] = bits(3); const ct = tree(cl), L = []; while (L.length < a + b) { const s = read(ct); if (s < 16) L.push(s); else { const v = s === 16 ? L[L.length - 1] : 0; let r = s === 16 ? 3 + bits(2) : s === 17 ? 3 + bits(3) : 11 + bits(7); while (r--) L.push(v); } } lt = tree(L.slice(0, a)); dt = tree(L.slice(a)); }
-      for (;;) { const s = read(lt); if (s < 256) { need(1); o[n++] = s; } else if (s === 256) break; else { const l = LB[s - 257] + bits(LX[s - 257]), d = read(dt), q = DB[d] + bits(DX[d]); need(l); for (let k = 0; k < l; k++, n++) o[n] = o[n - q]; } } }
-    return o.subarray(0, n);
-  }
-  async function unpack(j) { // every [start, count, bytes, stride, stepped] becomes the numbers it stands for
-    if (!j.z) return j; if (Bite.due()) await Bite.rest(); const Z = await inflate(await bigBytes(j.z)); delete j.z; Bite.at = Bite.at || performance.now(); if (Bite.due()) await Bite.rest(); const open = ([at, n, w, st, step]) => { const o = new Uint8Array(n * w), m = n / st; for (let b = 0; b < w; b++) for (let c = 0; c < st; c++) { let q = at + (b * st + c) * m, p = c * w + b; for (let k = 0; k < m; k++, p += st * w) o[p] = Z[q++]; } if (step) { const U = w === 1 ? o : w === 2 ? new Uint16Array(o.buffer) : new Uint32Array(o.buffer); for (let k = 0; k < n; k++) { const v = U[k]; U[k] = ((v >>> 1) ^ -(v & 1)) + (k < st ? 0 : U[k - st]); } } return o.buffer; };
-    const isCol = v => Array.isArray(v) && v.length === 5 && v.every(Number.isInteger), cols = [], walk = o => { for (const k in o) { const v = o[k]; if (k === 'bones' || k === 'chains' || k === 'info' || k === 'anim' || k === 'src' || k === 'h') continue; if (isCol(v)) cols.push([o, k, v]); else if (v && typeof v === 'object' && !(v instanceof ArrayBuffer)) walk(v); } };
-    walk(j); for (const [o, k, v] of cols) { o[k] = open(v); if (Bite.due()) await Bite.rest(); } for (const d of [...Object.values(j), ...Object.values(j.parts || {})]) { if (!d || !d.hw) continue; const q = new Uint32Array(d.idx), I = d.n > 65535 ? new Uint32Array(q.length) : new Uint16Array(q.length); let h = 0; for (let i = 0; i < q.length; i++) { const v = h - q[i]; I[i] = v; if (!q[i]) h++; } d.idx = I.buffer; if (Bite.due()) await Bite.rest(); } return j;
-  }
-  const arr = (s, A) => new A(typeof s === 'string' ? bytes(s) : s);
-  /* packed columns: normals and tangents as 3 bytes, surface values as numbers into a short list */
-  const three = s => { const q = arr(s, Int8Array), n = q.length / 3, o = new Int8Array(n * 4); for (let i = 0; i < n; i++) { o[i * 4] = q[i * 3]; o[i * 4 + 1] = q[i * 3 + 1]; o[i * 4 + 2] = q[i * 3 + 2]; } return o; };
-  const listed = (pal, ix) => { const p = arr(pal, Uint8Array), q = arr(ix, Uint8Array), o = new Uint8Array(q.length * 4); for (let i = 0; i < q.length; i++) { const k = q[i] * 4; o[i * 4] = p[k]; o[i * 4 + 1] = p[k + 1]; o[i * 4 + 2] = p[k + 2]; o[i * 4 + 3] = p[k + 3]; } return o; };
-  const column = (d, k) => k === 'mat' ? (d.pal ? listed(d.pal, d.mi) : d.mat && arr(d.mat, Uint8Array)) : d[k + '3'] ? three(d[k + '3']) : d[k] && arr(d[k], Int8Array);
+  const T = THREE;
   const shared = { det: null, hair: null, sun: { value: new T.Vector3(0.4, 0.7, 0.5) }, sunC: { value: new T.Color(1, 1, 1) }, time: { value: 0 }, env: { value: 1 }, low: false };
   const image = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('picture ' + src.slice(0, 40))); i.src = src; });
   async function common(detail, hair) {
@@ -202,20 +193,16 @@ const Rig3D = (() => {
     };
     return m;
   }
-  const geo = (d, extra) => {
-    const g = new T.BufferGeometry(), n = d.n, sc = d.ps, po = d.po, q = arr(d.pos, Uint16Array), p = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) p[i] = q[i] / 65535 * sc[i % 3] + po[i % 3];
-    g.setAttribute('position', new T.BufferAttribute(p, 3)); const nor = column(d, 'nor'), mat = column(d, 'mat'), tan = column(d, 'tan'); if (nor) g.setAttribute('normal', new T.BufferAttribute(nor, 4, true)); g.setAttribute('skinIndex', new T.BufferAttribute(arr(d.si, Uint8Array), 4)); g.setAttribute('skinWeight', new T.BufferAttribute(arr(d.sw, Uint8Array), 4, true));
-    if (d.col) g.setAttribute('col', new T.BufferAttribute(arr(d.col, Uint8Array), 4, true)); if (mat) g.setAttribute('mat', new T.BufferAttribute(mat, 4, true)); if (tan) g.setAttribute('tan', new T.BufferAttribute(tan, 4, true));
-    if (d.uv) g.setAttribute(extra || 'uv', new T.BufferAttribute(arr(d.uv, Uint16Array), 2, true)); g.setIndex(new T.BufferAttribute(n > 65535 ? arr(d.idx, Uint32Array) : arr(d.idx, Uint16Array), 1));
-    if (d.morph) { g.morphAttributes.position = []; g.morphTargetsRelative = true; d.morph.forEach(m => { const o = new Float32Array(n * 3), i = arr(m.i, Uint16Array), v = arr(m.d, Int16Array); for (let k = 0; k < i.length; k++) for (let c = 0; c < 3; c++) o[i[k] * 3 + c] = v[k * 3 + c] * m.k; const a = new T.BufferAttribute(o, 3); a.name = m.name; g.morphAttributes.position.push(a); }); }
-    g.boundingSphere = new T.Sphere(new T.Vector3(0, 1, 0), 3); return g;
+  /* finished lists of numbers (unpack.js) become a shape */
+  const geo = d => {
+    const g = new T.BufferGeometry(); for (const k in d.lists) g.setAttribute(k, new T.BufferAttribute(...d.lists[k])); g.setIndex(new T.BufferAttribute(d.index, 1));
+    if (d.morph) { g.morphTargetsRelative = true; g.morphAttributes.position = d.morph.map(m => { const a = new T.BufferAttribute(m.o, 3); a.name = m.name; return a; }); } g.boundingSphere = new T.Sphere(new T.Vector3(...d.mid), 3); return g;
   };
   async function asset(j, base) { // base: the folder
-    await unpack(j); if (j.drawn) return Drawn.asset(j, base); // those who are painted: see drawn.js
-    const a = { id: j.id, bones: j.bones, anim: j.anim || [], chains: j.chains || [], clips: {}, info: j.info || {}, geo: {} }; for (const k of ['skin', 'gear', 'hair', 'shade']) if (j[k]) { a.geo[k] = geo(j[k], k === 'hair' ? 'huv' : 'uv'); if (Bite.due()) await Bite.rest(); } a.morphs = j.skin && j.skin.morph ? j.skin.morph.map(m => m.name) : [];
-    if (j.gear && j.gear.uv) { const [c, n] = await Promise.all([Pics.make(base, j.id + '_c.webp', { srgb: true }), Pics.make(base, j.id + '_n.webp', { red: true })]); a.maps = { c, n }; }
-    if (j.skin) { [a.map, a.sheet] = await Promise.all([Pics.make(base, j.id + '.webp', { srgb: true, flip: true }), Pics.make(base, j.id + '_s.webp', { red: true })]); }
-    for (const [n, c] of Object.entries(j.clips || {})) { a.clips[n] = ready({ ...c, q: arr(c.q, Int16Array), p: arr(c.p, Float32Array), x2: c.x2 ? arr(c.x2, Float32Array) : null }); if (Bite.due()) await Bite.rest(); }
+    if (j.drawn) return Drawn.asset(j, base); // those who are painted: see drawn.js
+    const a = { id: j.id, bones: j.bones, anim: j.anim || [], chains: j.chains || [], clips: j.clips || {}, info: j.info || {}, geo: {} }; for (const k of ['skin', 'gear', 'hair', 'shade']) if (j[k]) a.geo[k] = geo(j[k]); a.morphs = j.skin && j.skin.morph ? j.skin.morph.map(m => m.name) : [];
+    if (j.gear && j.gear.lists.uv) { const [c, n] = await Promise.all([Pics.make(base, j.id + '_c.webp', { srgb: true }), Pics.make(base, j.id + '_n.webp', { red: true })]); a.maps = { c, n }; }
+    if (j.skin) { [a.map, a.sheet] = await Promise.all([Pics.make(base, j.id + '.webp', { srgb: true, flip: true, skin: true }), Pics.make(base, j.id + '_s.webp', { red: true })]); }
     return a;
   }
   /* which bones carry what a fighter charges with power */
@@ -223,10 +210,10 @@ const Rig3D = (() => {
   const charge = a => { const n = HOLDS[a.id] || ['prop', 'prop2'], v = [0, 1, 2, 3].map(i => { const k = n[i] ? a.bones.findIndex(b => b.n === n[i]) : -1; return k < 0 ? -9 : k; }); return new T.Vector4(...v); };
   const live = new Set(); // every figure now on the dial
   function make(a) { if (a.drawn) return Drawn.make(a);
-    const u = { uFlash: { value: new T.Color(0, 0, 0) }, uGlow: { value: 1 }, uFade: { value: 0 }, uEdge: { value: new T.Vector3(6, 2.6, .8) }, uAura: { value: new T.Vector4(0, 0, 0, 0) }, uWep: { value: charge(a) }, uClay: { value: 0 }, uHeat: { value: 0 }, uJaw: { value: 0 }, uLip: { value: new T.Vector2(...(a.info.jaw || [-99, 0])) } }, bones = a.bones.map(b => { const o = new T.Bone(); o.name = b.n; return o; }), root = new T.Group(), by = {};
-    a.bones.forEach((b, i) => { const p = b.p < 0 ? null : a.bones[b.p]; bones[i].position.set(b.h[0] - (p ? p.h[0] : 0), b.h[1] - (p ? p.h[1] : 0), b.h[2] - (p ? p.h[2] : 0)); (p ? bones[b.p] : root).add(bones[i]); by[b.n] = bones[i]; });
-    root.updateMatrixWorld(true); const sk = new T.Skeleton(bones), meshes = {}, mk = { gear: x => Pics.need(gearMaterial(x, a.maps), [a.maps && a.maps.c, a.maps && a.maps.n]), skin: x => Pics.need(skinMaterial(x, a.map, a.sheet), [a.map, a.sheet]), hair: hairMaterial, shade: () => new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }) };
-    for (const k in a.geo) { const m = new T.SkinnedMesh(a.geo[k], mk[k](u)); m.bind(sk, new T.Matrix4()); m.frustumCulled = false; m.castShadow = k === 'shade' || !a.geo.shade; m.receiveShadow = k !== 'shade'; m.renderOrder = k === 'shade' ? -9 : 0; root.add(m); meshes[k] = m; m.userData.figure = meshes; }
+    const u = { uFlash: { value: new T.Color(0, 0, 0) }, uGlow: { value: 1 }, uFade: { value: 0 }, uEdge: { value: new T.Vector3(6, 2.6, .8) }, uAura: { value: new T.Vector4(0, 0, 0, 0) }, uWep: { value: charge(a) }, uClay: { value: 0 }, uHeat: { value: 0 }, uJaw: { value: 0 }, uLip: { value: new T.Vector2(...(a.info.jaw || [-99, 0])) } }, bones = a.bones.map(b => new Joint(b.n)), root = new Figure(), by = {};
+    a.bones.forEach((b, i) => { const p = b.p < 0 ? null : a.bones[b.p]; bones[i].position.set(b.h[0] - (p ? p.h[0] : 0), b.h[1] - (p ? p.h[1] : 0), b.h[2] - (p ? p.h[2] : 0)); if (p) bones[b.p].add(bones[i]); by[b.n] = bones[i]; });
+    root.stand(bones).updateMatrixWorld(true); const sk = root.frame = new Frame(bones), meshes = {}, mk = { gear: x => Pics.need(gearMaterial(x, a.maps), [a.maps && a.maps.c, a.maps && a.maps.n]), skin: x => Pics.need(skinMaterial(x, a.map, a.sheet), [a.map, a.sheet]), hair: hairMaterial, shade: () => new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }) };
+    for (const k in a.geo) { const m = new T.SkinnedMesh(a.geo[k], mk[k](u)); m.bind(sk, new T.Matrix4()); m.castShadow = k === 'shade' || !a.geo.shade; m.receiveShadow = k !== 'shade'; m.renderOrder = k === 'shade' ? -9 : 0; root.wear(m); meshes[k] = m; m.userData.figure = meshes; }
     if (meshes.hair) { const d = meshes.hair.customDepthMaterial = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, alphaTest: 0.4, side: T.DoubleSide }); d.onBeforeCompile = s => { s.uniforms.tHair = shared.hair; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 huv; varying vec2 vH;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvH = huv;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tHair; varying vec2 vH;').replace('#include <map_fragment>', 'diffuseColor.a = texture2D(tHair, vH).g;'); }; } // single locks throw shadows
     const I = { asset: a, root, bones, by, meshes, u, rest: bones.map(b => b.position.clone()) }; live.add(I); return I;
   }
@@ -237,24 +224,10 @@ const Rig3D = (() => {
     const N = c.n - 1, f = Math.max(0, Math.min(N, t * c.fps)), i = Math.min(N, f | 0), j = Math.min(N, i + 1), w = f - i, H = (i > 0 ? i - 1 : c.loop ? N - 1 : 0) * k, I = i * k, J = j * k, L = (j < N ? j + 1 : c.loop ? 1 : N) * k;
     const a = w * (-0.5 + w * (1 - 0.5 * w)) * s, b = (1 + w * w * (-2.5 + 1.5 * w)) * s, d = w * (0.5 + w * (2 - 1.5 * w)) * s, e = w * w * (-0.5 + 0.5 * w) * s; for (let x = 0; x < k; x++) out[x] = A[H + x] * a + A[I + x] * b + A[J + x] * d + A[L + x] * e; return out;
   }
-  /* turns that are written the long way round are turned about; and does the clip end where it began? */
-  function ready(c) {
-    const Q = c.q, m = c.b * 4; for (let i = 1; i < c.n; i++) for (let b = 0; b < m; b += 4) { const x = i * m + b, y = x - m; if (Q[x] * Q[y] + Q[x + 1] * Q[y + 1] + Q[x + 2] * Q[y + 2] + Q[x + 3] * Q[y + 3] < 0) for (let k = 0; k < 4; k++) Q[x + k] = -Q[x + k]; }
-    let far = 0; for (let k = 0; k < m; k++) far = Math.max(far, Math.abs(Q[k] - Q[(c.n - 1) * m + k])); c.loop = c.n > 3 && far < 700; for (let b = 0; b < m; b += 4) mend(c, b, m); return c;
-  }
-  /* where a joint snaps over within one single step, the turn is spread over a quarter of a second; a pose that sticks out alone is laid between its neighbours */
-  function mend(c, b, m) {
-    const Q = c.q, N = c.n, at = (i, q) => q.set(Q[i * m + b], Q[i * m + b + 1], Q[i * m + b + 2], Q[i * m + b + 3]).normalize(), to = (i, q) => { const s = Q[i * m + b] * q.x + Q[i * m + b + 1] * q.y + Q[i * m + b + 2] * q.z + Q[i * m + b + 3] * q.w < 0 ? -32767 : 32767; q.normalize(); Q[i * m + b] = q.x * s; Q[i * m + b + 1] = q.y * s; Q[i * m + b + 2] = q.z * s; Q[i * m + b + 3] = q.w * s; }, turn = (i, j) => at(i, q1).angleTo(at(j, q2));
-    const A = new Float32Array(N + 1); let any = false; for (let i = 1; i < N; i++) { A[i] = turn(i - 1, i); if (A[i] > 0.26) any = true; } if (!any) return;
-    for (let i = 1; i < N - 1; i++) if (Math.min(A[i], A[i + 1]) > 0.26 && turn(i - 1, i + 1) < 0.4 * Math.min(A[i], A[i + 1])) { to(i, at(i - 1, q1).slerp(at(i + 1, q2), 0.5)); A[i] = A[i + 1] = turn(i - 1, i); }
-    const K = 3, W = [0.463, 0.25, 0.037], L = []; for (let i = 1; i < N; i++) if (A[i] > 0.35 && A[i] > 2.4 * Math.max(A[i - 1], A[i + 1], 0.04)) L.push(i);
-    for (const i of L) { at(i, q3).invert().multiply(at(i - 1, q4)); if (q3.w < 0) q3.set(-q3.x, -q3.y, -q3.z, -q3.w); q4.copy(q3).invert(); for (let j = 0; j < K; j++) { if (i + j < N) to(i + j, at(i + j, q1).multiply(q2.identity().slerp(q3, W[j]))); if (i - 1 - j >= 0) to(i - 1 - j, at(i - 1 - j, q1).multiply(q2.identity().slerp(q4, W[j]))); } }
-  }
-  const q1 = new T.Quaternion(), q2 = new T.Quaternion(), q3 = new T.Quaternion(), q4 = new T.Quaternion();
   /* cloth, hair and scarves: short chains of bones that lag, fall and slide off the legs and body */
   const v1 = new T.Vector3(), v2 = new T.Vector3(), v3 = new T.Vector3(), v4 = new T.Vector3(), v5 = new T.Vector3(), v6 = new T.Vector3(), qa = new T.Quaternion(), qb = new T.Quaternion(), qc = new T.Quaternion(), qd = new T.Quaternion(), m1 = new T.Matrix4();
   const CAP = [['thigh_l', 'calf_l', .088, .066], ['thigh_r', 'calf_r', .088, .066], ['calf_l', 'foot_l', .066, .052], ['calf_r', 'foot_r', .066, .052], ['pelvis', 'spine_01', .135, .13], ['spine_02', 'spine_03', .125, .13], ['spine_03', 'neck_01', .13, .06], ['upperarm_l', 'lowerarm_l', .055, .045], ['upperarm_r', 'lowerarm_r', .055, .045], ['neck_01', 'head', .058, .075]];
-  const rotOf = (o, q) => q.setFromRotationMatrix(m1.extractRotation(o.matrixWorld));
+  const rotOf = (o, q) => o.getWorldQuaternion(q);
   function physics(I, dt, wind) { if (I.help) for (const [h, b, k] of I.help) h.quaternion.identity().slerp(b.quaternion, k); // plates over a joint take half of its bend
     if (I.own) I.own(dt); // a fan, a kite, a dial, two shields
     const C = I.asset.chains; if (!C.length) return; const R = I.rest, B = I.bones, sc = I.root.scale.x, bulk = I.asset.info.bulk || 1;
@@ -281,5 +254,5 @@ const Rig3D = (() => {
       qb.copy(qa).invert(); for (let i = 0; i < b.length - 1; i++) { const w = s.n[i + 1]; B[b[i]].quaternion.copy(qb).multiply(w); qb.copy(w).invert(); }
     }
   }
-  return { shared, live, picture, unpack, common, asset, make, ready, sample, curve, image, physics, arr, column, gearMaterial, hairMaterial, skinMaterial, surface };
+  return { shared, live, picture, common, asset, geo, make, ready: Unpack.ready, sample, curve, image, physics, gearMaterial, hairMaterial, skinMaterial, surface };
 })();

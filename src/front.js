@@ -29,7 +29,7 @@ Object.assign(Game.prototype, {
     this.lookAt({ at: V(0, mix(2.6, mix(tall * (asp > 0.95 ? (big > 2.1 ? 0.30 : 0.27) : 0.25), Math.min(big * 0.52, tall * 0.42), m), e), mix(-1.5, 0.35, e)), yaw: mix(-1.15, mix(0.24, 0.12, m) * s, e), pitch: mix(0.40, mix(0.02, 0.05, m) + (F.n > 4 && asp < 0.95 ? 0.19 : 0) + (calm ? 0 : 0.02 * Math.sin(F.sway * 0.17)), e), dist: mix(38, 8.6, e), tall }); this.frontTags();
   },
   /* wait until their entrance can be drawn, but not for long */
-  async entrance(id, most = 1.2) { const t0 = performance.now(); while (!this.view.entryReady(id) && performance.now() - t0 < most * 1000) await this.frame(); },
+  async entrance(id, most = 1.2, me) { const t0 = performance.now(); while (!this.view.entryReady(id, me, true) && performance.now() - t0 < most * 1000) await this.frame(); },
   /* one fighter steps on, in their own way (entry.js). Whoever stands to the side comes from that side */
   arrive(i, first) {
     const v = this.view, a = v.actors[i]; if (!a) return; a.gone = false; const x = a.home.x, F = this.F, side = Math.abs(x) > 0.3 ? -Math.sign(x) : (F && (F.turn = -(F.turn || -1))) || 1, bow = () => bow_(a);

@@ -7,7 +7,7 @@ const icon = n => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>
 { const box = document.getElementById('i-moon').parentNode; for (const n of ['twin', 'parry', 'stopper', 'late', 'seed', 'root', 'due', 'clear', 'closes', 'ramp', 'snow']) if (!document.getElementById('i-' + n)) box.insertAdjacentHTML('beforeend', `<symbol id="i-${n}" viewBox="0 0 64 64"><g fill-rule="evenodd">${GLYPH.svg(GLYPH.G[n])}</g></symbol>`); }
 const Save = {
   d: { team: ['sionna', 'kit', 'lumi'], round: 0, cleared: 0, sound: true, music: true, speed: 1, cam: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'steady' : 'cinematic', seen: {}, stars: [], climb: { best: 0, run: null } },
-  load(from) { let s = {}; try { s = from || JSON.parse(localStorage.getItem('four-skies') || '{}') || {}; } catch (e) { /* no storage: play on */ } Object.assign(this.d, s, s.mend ? {} : { light: false, mend: 1 }); /* lighter effects were once switched on by a fault of the game, not of the machine: back to full */ const ok = Array.isArray(this.d.team) && this.d.team.length === 3 && this.d.team.every(t => FIGHTERS[t]) && new Set(this.d.team).size === 3; if (!ok) this.d.team = ['sionna', 'kit', 'lumi']; const d = this.d, N = ROUNDS.length; d.cleared = Math.max(0, Math.min(N, d.cleared | 0)); d.seen = d.seen || {};
+  load(from) { let s = {}; try { s = from || JSON.parse(localStorage.getItem('four-skies') || '{}') || {}; } catch (e) { /* no storage: play on */ } Object.assign(this.d, s, s.mend > 1 ? {} : { light: !!(s.mend && s.light && !s.fell), mend: 2 }); /* the game used to switch itself to lighter effects for good: back to full, unless the player has chosen it */ const ok = Array.isArray(this.d.team) && this.d.team.length === 3 && this.d.team.every(t => FIGHTERS[t]) && new Set(this.d.team).size === 3; if (!ok) this.d.team = ['sionna', 'kit', 'lumi']; const d = this.d, N = ROUNDS.length; d.cleared = Math.max(0, Math.min(N, d.cleared | 0)); d.seen = d.seen || {};
     delete d.have; delete d.fresh; // every fighter is open now
     if (!Array.isArray(d.stars) || !d.stars.length) d.stars = ROUNDS.map((_, i) => (i < d.cleared ? 1 : 0)); d.stars = ROUNDS.map((_, i) => (d.stars[i] | 0) || (i < d.cleared ? 1 : 0)); // there are more rounds than there used to be
     if (!d.climb || typeof d.climb !== 'object') d.climb = { best: 0, run: null }; const R = d.climb.run; if (R && !(Array.isArray(R.team) && R.team.length === 3 && [...R.team, ...(R.rivals || [])].every(id => FIGHTERS[id]) && R.floor > 0)) d.climb.run = null;
@@ -22,7 +22,7 @@ class Game {
   constructor() {
     Save.load(); this.stage = new Stage($('stage'), Save.d.light); this.view = null; this.faces = {}; ROSTER.forEach(id => { this.faces[id] = `a/p/${id}.webp`; }); this.screen = 'load'; this.last = 0; this.paused = false; this.cache = {}; this.plates = []; this.popCount = new Map(); this.slot = 0; this.focus = null;
     const probe = document.createElement('i'); probe.style.cssText = 'position:absolute;visibility:hidden;padding-top:env(safe-area-inset-top)'; document.body.appendChild(probe); this.probe = probe;
-    this.stage.onLost = () => this.lost(); this.stage.onBack = () => this.back(); this.nth = 1; this.beatN = this.beatM = this.touchAt = 0; this.drawnAt = -9; for (const e of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(e, () => { this.touchAt = performance.now(); }, { passive: true, capture: true }); addEventListener('resize', () => this.resize()); this.resize();
+    this.stage.onLost = () => this.lost(); this.stage.onBack = () => this.back(); this.nth = 1; this.more = this.slower = this.beatN = this.beatM = this.touchAt = this.lateK = 0; this.trust = 20; /* so many seconds have to run well before left-out detail comes back */ this.took = 6; this.due = 14; this.drawnAt = -9; for (const e of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(e, () => { this.touchAt = performance.now(); }, { passive: true, capture: true }); addEventListener('resize', () => this.resize()); this.resize();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.hidAt = performance.now(); if (document.hidden) { if (this.screen === 'battle' && !this.paused && !this.over) this.pause(); if (Sound.ctx) Sound.ctx.suspend(); } else if (Sound.ctx) Sound.ctx.resume(); });
     addEventListener('keydown', e => this.key(e));
     this.wire(); $('helpBtn').onclick = () => { Sound.start(); Sound.fx('tap'); this.help(); }; $('soundBtn').onclick = () => { Sound.start(); this.sound(); }; $('optBtn').onclick = () => { Sound.start(); Sound.fx('tap'); this.options(); }; $('quit').onclick = () => { Sound.fx('tap'); this.giveUp(); };
@@ -34,22 +34,30 @@ class Game {
     $('sun').onclick = () => { if (performance.now() - (this.pulledAt || -999) > 90) this.order('sky'); }; $('sun').onpointerdown = e => this.grab(e, 'sky'); $('battle').addEventListener('pointerdown', e => { if (this.view && this.view.cine) { if (!e.target.closest('.tools, #pauseBtn')) this.skipFilm(); } else if (this.view && this.view.intro) this.view.endIntro(); });
   }
   /* the row of rivals at the top takes a little of the picture */
-  get inset() { if (this.show || this.screen === 'front' || this.screen === 'agents') return 0; let more = 0; if (this.screen === 'battle' && !this.low && !$('hint').hidden) { const r = $('hint').getBoundingClientRect(); if (r.top < innerHeight * 0.3) more = r.height - 4; } return Math.max(0, this.probe.offsetHeight - 6) + (this.screen === 'battle' ? 46 + more : 0); } // a hint at the top pushes the picture down, so that it covers nobody
-  resize() { const w = innerWidth, h = innerHeight; this.stage.inset = this.stage.insetGoal = this.inset; this.stage.size(w, h); this.cache = {}; if (this.screen === 'front') this.fitFront(); else if (this.screen === 'agents') this.fitAgents(); else if (this.screen === 'team') { this.frameTeam(0); } else if (this.screen === 'battle' && !this.view.cine) { this.fit(); this.stage.battleShot(0); } this.pips(); }
+  get inset() { if (this.show || this.screen === 'front' || this.screen === 'agents') return 0; if (this.safe === undefined) this.safe = this.probe.offsetHeight; let more = 0; if (this.screen === 'battle' && !this.low && !$('hint').hidden) { const r = $('hint').getBoundingClientRect(); if (r.top < innerHeight * 0.3) more = r.height - 4; } return Math.max(0, this.safe - 6) + (this.screen === 'battle' ? 46 + more : 0); } // a hint at the top pushes the picture down, so that it covers nobody
+  resize() { const w = innerWidth, h = innerHeight; this.box = null; this.safe = undefined; this.stage.inset = this.stage.insetGoal = this.inset; this.stage.size(w, h); this.cache = {}; if (this.screen === 'front') this.fitFront(); else if (this.screen === 'agents') this.fitAgents(); else if (this.screen === 'team') { this.frameTeam(0); } else if (this.screen === 'battle' && !this.view.cine) { this.fit(); this.stage.battleShot(0); } this.pips(); }
   /* on wide screens the controls stand beside the picture instead of under it */
   beside() { if (this.show) return 0; return innerWidth >= 560 && innerWidth / innerHeight >= 1.3 ? Math.max(310, Math.min(500, innerWidth * 0.45)) + 28 : 0; }
-  fit() { const st = this.stage, t = this.screen === 'team', wide = this.beside(), side = !t && this.low ? 0 : wide; st.insetGoal = this.inset; st.sideGoal = side; let up = t ? $('teamPanel').offsetHeight : $('deck').offsetHeight; if (!t) { const c = getComputedStyle($('deck')); if (this.low) up -= c.getPropertyValue('--tall') - c.getPropertyValue('--slim'); $('battle').style.setProperty('--deck', up + 'px'); } st.panelGoal = wide ? 0 : Math.max(0, up - 18); }
+  fit() { const st = this.stage, t = this.screen === 'team', wide = this.beside(), side = !t && this.low ? 0 : wide; st.insetGoal = this.inset; st.sideGoal = side; let up; if (t) up = $('teamPanel').offsetHeight; else { const B = this.slab(); up = B.tall - (this.low ? B.sinks : 0); if (this.deckUp !== up) { this.deckUp = up; for (const id of ['phase', 'hint', 'call']) $(id).style.setProperty('--deck', up + 'px'); } } st.panelGoal = wide ? 0 : Math.max(0, up - 18); }
+  /* how tall the control panel is, how far it sinks, how wide: that only changes with the window. To ask the page for it costs more than everything else on it, so it is asked once */
+  slab() { if (this.box) return this.box; const d = $('deck'), c = getComputedStyle(d), B = { tall: d.offsetHeight, sinks: c.getPropertyValue('--tall') - c.getPropertyValue('--slim'), wide: d.offsetWidth }; if (B.tall) this.box = B; return B; }
+  /* things that may wait for a picture or two: one of them at the start of every picture, so that a new turn does not come all at once */
+  soon(f) { if (window.__TEST__ && !window.__GENTLE__) { f(); return; } (this.later_ = this.later_ || []).push(f); }
+  /* a fresh copy of a label: it slides in from the start again */
+  anew(id) { const e = $(id), n = e.cloneNode(false); e.replaceWith(n); return n; }
 
   /* ---- the browser can take the 3D picture away: say so, and carry on with lighter effects when it is back ---- */
   lost() {
-    if (!this.gone) this.held = this.paused; this.gone = true; this.paused = true; const away = document.hidden || performance.now() - (this.hidAt || -9e9) < 4000; if (!away) { const again = Date.now() - (Save.d.fell || 0) < 9e5; Save.d.fell = Date.now(); if (again) Save.d.light = true; Save.put(); } /* twice in a quarter of an hour: come back with less to draw */ const say = (h, p, b) => { const G = $('gone'); G.querySelector('h2').textContent = h; G.querySelector('p').textContent = p; $('goneBtn').hidden = !b; G.hidden = false; };
+    if (!this.gone) this.held = this.paused; this.gone = true; this.paused = true; const away = document.hidden || performance.now() - (this.hidAt || -9e9) < 4000; if (!away) { const again = Date.now() - (Save.d.fell || 0) < 9e5; Save.d.fell = Date.now(); if (again) this.eased = true; Save.put(); } /* twice in a quarter of an hour: come back with less to draw, until the game is opened the next time */ const say = (h, p, b) => { const G = $('gone'); G.querySelector('h2').textContent = h; G.querySelector('p').textContent = p; $('goneBtn').hidden = !b; G.hidden = false; };
     say('One moment', 'The 3D picture stopped. It is coming back.'); clearTimeout(this.goneT); this.goneT = setTimeout(() => { if (!this.stage.lost) return; say('The picture did not come back', 'Reload the game to carry on. Your progress is kept. If it stays empty after that, close the browser completely and open the game again.', true); $('goneBtn').onclick = () => location.reload(); }, 7000);
   }
   back() {
-    clearTimeout(this.goneT); this.gone = false; const st = this.stage, less = Save.d.light && !st.quality.light; if (less) st.light(true); else st.size(innerWidth, innerHeight); this.frames = this.since = this.slowT = 0; $('gone').hidden = true; this.paused = !!this.held; this.plan(); if (less && this.screen === 'battle' && !this.over) this.say('t_light', 'Effects are lighter now. You can change that in the pause menu.', 8, true);
+    clearTimeout(this.goneT); this.gone = false; const st = this.stage, less = (Save.d.light || this.eased) && !st.quality.light; if (less) st.light(true); else st.size(innerWidth, innerHeight); this.frames = this.since = this.slowT = 0; $('gone').hidden = true; this.paused = !!this.held; this.plan(); if (less && this.screen === 'battle' && !this.over) this.say('t_light', 'Effects are lighter now. You can change that in the pause menu.', 8, true);
   }
+  /* a fight is on, or a film: whatever is not needed for it can wait until it is over */
+  busy_() { return this.playing() || (this.screen === 'battle' && !this.over); }
   /* what the fighters on stage will need from the graphics card, asked for ahead of time */
-  plan() { const v = this.view, st = this.stage; if (!v || st.works.open) return; Diag.say('planning ahead'); v.warm(); st.realm.warm([...new Set(v.actors.filter(a => a && REALMS[a.id]).map(a => a.id)), 'noon']); }
+  plan() { const v = this.view, st = this.stage; if (!v || st.works.open) return; Diag.say('planning ahead'); v.warmly().then(() => { if (st.lost) return; st.realm.warm([...new Set(v.actors.filter(a => a && REALMS[a.id]).map(a => a.id)), 'noon']); if (!this.busy_()) this.larder(); }); }
   /* is something going on that nobody wants to see stumble? */
   playing() { const v = this.view, b = this.b; return !!(v && (v.cine || v.intro)) || (this.screen === 'battle' && !!b && !this.over && b.phase === 'play'); }
   /* a moment for the graphics card before the curtain goes up */
@@ -68,6 +76,13 @@ class Game {
     if (P && st.quality.post) { P.steps().forEach(m => W.want(new THREE.Mesh(P.quad.geometry, m), P.sc)); while (busy()) { W.turn(); await wait(); } } do { st.draw(); await wait(); } while (busy()); Rig3D.live.forEach(I => { for (const k in I.meshes) I.meshes[k].castShadow = true; }); st.draw(); /* close shadows, once, while nobody is watching */
   }
 
+  /* Still behind the curtain: the other screens are laid out once, and the sound's room is built. The first time takes several times as long as every later one, and it would fall into the game */
+  rehearse() {
+    if (this.stage.works.open || this.screen !== 'front') return; const open = (id, f) => { const e = $(id), was = e.hidden; e.hidden = false; try { f(); void e.offsetHeight; } catch (x) { Diag.say('rehearsal: ' + x.message); } e.hidden = was; };
+    Sound.ready(); this.focus = this.crew[0]; open('team', () => this.drawTeam()); open('battle', () => { const b = this.newBattle(); this.b = b; this.me = b.units[0]; this.goal = b.units[4]; try { this.buildHud(); } finally { this.b = null; } });
+    try { const b = new Battle({ ...this.deal(), on: () => {} }); b.sides.forEach(s => { s.auto = true; }); for (let i = 0; i < 1500 && !b.over; i++) b.update(1 / 30); } catch (x) { Diag.say('rehearsal: ' + x.message); } /* and one fight in thought */
+  }
+
   /* ---- start ---- */
   load(k, text) { $('load').querySelector('.bar i').style.transform = `scaleX(${k})`; if (text) $('loadText').textContent = text; }
   async boot() {
@@ -77,53 +92,112 @@ class Game {
       const first = Cast.all(ids); first.catch(() => {}); await Rig3D.common('a/detail.webp', 'a/hair.webp'); Load.add((Load.sizes['detail.webp'] || 0) + (Load.sizes['hair.webp'] || 0)); const [sheet] = await Promise.all([Load.image('a/', 'fx.webp'), st.build('a/', sky)]); await first; this.view = new View(st, this, sheet); this.view.dir.cine = Save.d.cam !== 'steady';
     } catch (e) { console.error(e); Load.on = null; this.load(0, 'Something did not load. Check your connection.'); $('load').classList.add('stuck'); $('loadAgain').hidden = false; $('loadAgain').onclick = () => location.reload(); return; }
     if (Save.d.light) st.light(true); st.size(innerWidth, innerHeight); this.roster(); Sound.on = Save.d.sound; Sound.music = Save.d.music; this.toggles(); if (window.__TEST__ && !window.__FRONT__) this.team(); else this.front(); this.stage.update(0.016, 0.016); this.view.update(0.016, 0.016); if (st.works.open) { this.view.warm(); this.stage.draw(); } else { await this.wake(); if (this.screen !== 'front') this.plan(); }
-    await Pics.settled(); this.stage.soft = !!Save.d.soft; Load.on = null; $('load').hidden = true; Bite.hold = () => this.playing(); if (st.post) st.post.blink = true; const first_ = async () => { while (this.screen === 'front' && this.F && this.F.t < 3.7 && !window.__TEST__) await new Promise(r => setTimeout(r, 120)); }; /* nothing else is loaded or built while the arena comes up */ this.matter = first_().then(() => this.view.fx.matter('a/')).then(m => { if (!st.works.open) this.plan(); return m; }).catch(e => { console.warn(e); this.matter = null; });
+    await Pics.settled(); this.rehearse(); this.stage.soft = !!Save.d.soft; Load.on = null; $('load').hidden = true; Bite.hold = () => this.busy_(); if (st.post) st.post.blink = true; const first_ = async () => { while (this.screen === 'front' && this.F && this.F.t < 3.7 && !window.__TEST__) await new Promise(r => setTimeout(r, 120)); }; /* nothing else is loaded or built while the arena comes up */ this.matter = first_().then(() => this.view.fx.matter('a/')).then(m => { if (!st.works.open) this.plan(); return m; }).catch(e => { console.warn(e); this.matter = null; });
     if (!window.__TEST__) requestAnimationFrame(t => { this.last = t; this.loop(t); });
     // bring the next rivals, then everyone else, while the player looks around
     if (window.__TEST__) { await Promise.all(Object.keys(SKIES).map(n => st.loadSky(n))); await this.matter; this.quiet = true; return; } const pause = () => new Promise(r => setTimeout(r, this.screen === 'front' ? 500 : 150)); await first_();
     for (const i of [...new Set([...this.crew, ...this.round().rivals])].filter(i => !Cast.on(i))) { try { if (this.crew.includes(i)) { await Cast.ready(i); this.clad(i); } else await Cast.load(i); } catch (e) { /* tried again when needed */ } await pause(); } // your own three first, ready to step on stage
     if (navigator.connection && navigator.connection.saveData) { this.quiet = true; return; } // the rest only when it is asked for
-    for (const n of Object.keys(SKIES)) { try { await st.loadSky(n); if (this.screen === 'team') st.env(n); } catch (e) { /* same */ } await pause(); }
-    for (const i of [...ROSTER].filter(i => !Cast.got[i])) { while (this.playing()) await pause(); try { await Cast.load(i); } catch (e) { /* same */ } await pause(); } this.quiet = true;
+    for (const n of Object.keys(SKIES)) { while (this.busy_()) await pause(); try { await st.loadSky(n); } catch (e) { /* same */ } await pause(); }
+    for (const i of [...ROSTER].filter(i => !Cast.got[i])) { while (this.busy_()) await pause(); try { await Cast.load(i); } catch (e) { /* same */ } await pause(); } this.quiet = true;
   }
   loop(t) {
-    requestAnimationFrame(q => this.loop(q)); if (this.rest(t)) return; const raw = Math.max(0, (t - this.last) / 1000), real = Math.min(0.05, raw); this.last = t; if (raw > 0.3) Diag.say('no picture for', raw * 1000); if (this.stage.lost) return; this.gauge(Math.min(0.25, raw)); this.step(real); if (!this.blind) this.stage.draw(); Diag.card(this.stage.r.getContext());
+    requestAnimationFrame(this.again || (this.again = q => this.loop(q))); if (this.rest(t)) return; const t0 = performance.now(), raw = Math.max(0, (t - this.last) / 1000), real = Math.min(0.05, raw); this.last = t; if (raw > 0.3) Diag.say('no picture for', raw * 1000); if (this.stage.lost) return; this.gauge(raw); this.step(real); if (!this.blind) { if (this.clock) this.timed(); else this.stage.draw(); } Diag.card(this.stage.r.getContext());
+    /* what is left of this picture's time goes to whoever is being unpacked: pictures first, then sums */
+    const took = performance.now() - t0; this.took += (took - this.took) * 0.06; const left = this.due - took - 2.4; Pics.step(left); Bite.turn(left - (performance.now() - t0 - took)); this.lay(left);
   }
-  /* A fast display asks for up to 240 pictures a second. Drawing all of them keeps the graphics card at its limit, and then every effect makes it stumble.
-     So of a fast display every second, third or fourth picture is used: 60 to 90 a second, evenly spaced, with room to spare. Left alone on a quiet screen for a while, half of that */
+  /* The brushes for these fighters' moves, one with every picture that leaves the time for it. So no move has to wait until they are made */
+  larder(ids = ['all', ...this.crew, ...this.round().rivals]) { const v = this.view, L = [...new Set(ids)]; if (!this.stage.works.open) this.store = (function* () { const all = function* (g) { try { yield* g; } catch (e) { console.warn('preparing', e); } }; /* one that fails does not stop the others */ yield* all(Inked.stock(v.fx, L, true)); for (const id of L) if (FIGHTERS[id] && Cast.got[id]) yield* all(v.entering(id)); /* and what they come in with */ })(); }
+  lay(left) { if (!this.store || (left < 1.6 && ++this.dry < 9)) return; this.dry = 0; if (this.store.next().done) this.store = null; }
+  /* A fast display asks for up to 240 pictures a second. Drawing all of them keeps the computer at its limit, and then every effect makes it stumble.
+     So of a fast display every second, third or fourth picture is used: 60 to 90 a second, evenly spaced, with room to spare. Even steps matter more than many:
+     if too many come late, one step more is left between them (never below 48 a second). Left alone on a quiet screen for a while, half of that */
   rest(t) {
-    const d = t - (this.beatAt || t), L = this.beats || (this.beats = []); this.beatAt = t;
-    if (d > 2 && d < 60) { L.push(d); if (L.length > 120) L.shift(); if (++this.beatN % 60 === 24) { const m = [...L].sort((a, b) => a - b)[Math.floor(L.length * 0.15)], n = Math.max(1, Math.round(13.9 / m)); /* the shortest steps show the pace of the display itself */ this.beatM = m; if (n !== this.nth) { this.nth = n; Diag.say(`display: ${Math.round(1000 / m)} a second, drawn: ${Math.round(1000 / m / n)}`); } } }
+    const d = t - (this.beatAt || t); this.beatAt = t; if (d > 2 && d < 60) this.feel(d);
     const quiet = !document.hasFocus() && performance.now() - this.touchAt > 25000 && this.screen !== 'battle' && this.screen !== 'reel' && !(this.F && this.F.t < 20); if (quiet !== this.quietly) { this.quietly = quiet; this.frames = this.since = this.slowT = this.slowS = 0; }
-    const due = t - this.drawnAt > (this.nth * (quiet ? 2 : 1) - 0.5) * this.beatM; if (due) this.drawnAt = t; return !due;
+    const n = this.nth + this.more, gap = t - this.drawnAt, due = gap > (n * (quiet ? 2 : 1) - 0.35) * this.beatM; if (!due) return true; if (!quiet && gap < 400) this.even(gap, n); this.drawnAt = t; this.due = n * (this.beatM || 14); return false;
   }
-  gauge(real) { // drop detail step by step if the device struggles
-    const st = this.stage, q = st.quality; if (st.works.jobs.length || document.hidden || this.quietly) return; this.slowT = (this.slowT || 0) * 0.96 + real * 0.04; this.slowS = (this.slowS || 0) * 0.97 + (real > 0.025 ? 0.03 : 0); /* a hitch while somebody new is being loaded says nothing about the device: most frames have to be slow */ this.frames = (this.frames || 0) + 1; this.since = (this.since || 0) + real; if ((this.frames < 130 && this.since < 5) || this.slowT < 0.027 || this.slowS < 0.55) return;
-    const steps = this.slowT > 0.09 ? 3 : this.slowT > 0.05 ? 2 : 1; let n = 0; while (n < steps && this.lower(q, st)) n++; if (!n) return; st.size(innerWidth, innerHeight); this.frames = this.since = this.slowT = this.slowS = 0;
+  /* the pace of the display itself. Its shortest steps show it: work only ever makes them longer. So a shorter step is believed at once, and a longer one when nothing else has come for seconds */
+  feel(d) {
+    const L = this.beats || (this.beats = new Float32Array(60)); L[this.beatN++ % 60] = d; if (this.beatN % 60 !== 24 || this.beatN < 60) return; const m = Float32Array.from(L).sort()[9]; if (m < this.beatM * 1.12 || !this.felt) this.slower = 0; else if (++this.slower < 6) return; this.slower = 0; this.felt = true; this.beatM = m; const n = Math.max(1, Math.round(13.9 / m)); if (n !== this.nth) { this.nth = n; this.more = 0; this.lateK = 0; Diag.say(`display: ${Math.round(1000 / m)} a second, drawn: ${Math.round(1000 / m / n)}`); }
   }
-  /* once, while the start screen stands still: how long does one picture really take here? A quick graphics card gets a finer picture,
-     and a slow one is asked for less from the start: first the things that hardly show, and the sharpness last */
-  measure() {
-    this.measured = true; const st = this.stage, q = st.quality, S = st.sun.shadow, gl = st.r.getContext(), px = new Uint8Array(4), T = []; if (window.__TEST__ && !window.__PROBE__ || st.lost || !st.post || !q.post || q.light || document.hidden) return;
-    for (let i = 0; i < 4; i++) { const t = performance.now(); st.draw(); st.r.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i) T.push(performance.now() - t); } /* reading one point back waits until the picture is finished */
-    const ms = this.drawMs = Math.min(...T); Diag.say('one picture takes ' + T.map(x => x.toFixed(1)).join(' ')); const was = [q.dpr, S.mapSize.x, q.ao, q.mist, st.post.main.samples].join(); let k = ms / 9; /* milliseconds that leave room for the effects of a fight */
-    if (k < 0.7 && q.dpr < 1.6) q.dpr = Math.min(1.6, q.dpr * Math.min(1.28, Math.sqrt(0.85 / k)));
-    else if (k > 1.15) {
-      if (S.mapSize.x > 1024) { S.mapSize.set(1024, 1024); if (S.map) { S.map.dispose(); S.map = null; } st.sunR = 0; k *= 0.92; } if (k > 1.15) { q.mist = 0.5; k *= 0.95; } if (k > 1.15) { q.ao = false; k *= 0.86; }
-      if (k > 1.15) { const to = Math.max(1, Math.min(st.dens, q.dpr) / Math.sqrt(k)); k *= Math.pow(to / Math.min(st.dens, q.dpr), 2); q.dpr = Math.min(q.dpr, to); } if (k > 1.3 && st.post.main.samples > 2) { st.post.soften(2); k *= 0.86; } if (k > 2.4) q.dpr = Math.min(q.dpr, 0.85);
+  /* how many come later than they should? */
+  even(gap, n) {
+    if (this.stage.works.jobs.length || !this.beatM) return; const late = gap > (n + 0.5) * this.beatM ? 1 : 0, now = performance.now(); this.lateK += (late - this.lateK) * 0.004; /* over some three seconds: one short hold-up is no reason */
+    if (!this.more && this.lateK > 0.17) { if (this.coarser(now) || ((n + 1) * this.beatM >= 21 && !(this.lateK > 0.30 && this.bare_))) return; this.more = 1; this.lateK = 0; this.moreAt = now; this.moreFor = Math.min(120000, (this.moreFor || 7500) * 2); Diag.say(`too many pictures were late: ${Math.round(1000 / (n + 1) / this.beatM)} a second from here`); }
+    else if (this.more && now - this.moreAt > this.moreFor && this.took < this.nth * this.beatM * 0.55) { this.more = 0; this.lateK = 0; Diag.say(`and back to ${Math.round(1000 / this.nth / this.beatM)}`); }
+  }
+  /* ---- how fine the picture is: as fine as the graphics card can manage, and no finer ----
+     Where the card has a clock of its own, nothing is taken away before that clock has shown that it is the card that is late. A browser that saves power or another program that
+     keeps the computer busy are no better off with a coarser picture. What has been taken away comes back by itself */
+  watchX() { const gl = this.stage.r.getContext(); return gl.getExtension('EXT_disjoint_timer_query_webgl2') || (gl.fenceSync && !window.__TEST__ ? true : null); } /* true: no clock of its own (iPhones, Firefox), but it says when a picture is done */
+  /* how long does the card take just now? An answer is good for a second and a half; until there is one: nothing */
+  ask(now, every) {
+    const C = this.cardTook; if (C && now - C.at < 1500) { this.cardTook = null; return C.ms; } if (!this.clock && now > (this.askAt || 0)) { this.askAt = now + every; this.watch_(this.watchX(), 24, () => true, T => { this.cardTook = { ms: T[Math.floor((T.length - 1) * 0.6)] || 0, at: performance.now() }; }); } return 0;
+  }
+  /* Too many pictures come late. true: it is being looked into, or the card has less to do from now on; false: it is not the card, or nothing is left to take away */
+  coarser(now) {
+    const q = this.stage.quality, hard = this.slowT > 0.030; if (!this.stage.post || !q.post || !this.watchX()) return false; const ms = this.ask(now, 12000); if (!ms) return !!this.clock || !!this.cardTook;
+    const k = ms / (this.due * 0.7); Diag.say(`late: the card takes ${ms.toFixed(1)} of ${this.due.toFixed(1)}`); this.bare_ = k >= 1 && !this.down(k, hard); /* too slow, and nothing is left to take away */ if (k < 1 || this.bare_) return false; this.lateK = 0; this.askAt = 0; return true;
+  }
+  /* not just late now and then, but slow for seconds (and: is there room again?) */
+  gauge(raw) {
+    const st = this.stage, q = st.quality, now = performance.now(); if (raw > 0.7) { this.frames = this.since = this.slowT = this.slowS = this.wellT = 0; return; } /* no picture for that long is no slow picture: another window lay over this one, or the computer was asleep */
+    if (st.works.jobs.length || document.hidden || this.quietly) return; const real = Math.min(0.25, raw), X = this.watchX();
+    this.slowT = (this.slowT || 0) * 0.96 + real * 0.04; this.slowS = (this.slowS || 0) * 0.97 + (real > 0.025 ? 0.03 : 0); /* a hitch while somebody new is being loaded says nothing about the device: most frames have to be slow */ this.frames = (this.frames || 0) + 1; this.since = (this.since || 0) + real;
+    this.wellT = this.slowT < 0.0215 && this.slowS < 0.12 ? (this.wellT || 0) + real : 0;
+    if (st.spared.length && this.wellT > this.trust && !this.playing() && this.screen !== 'reel') { /* all has gone well for a while: one step up, if the clock says that it will fit */
+      const w = st.spared[st.spared.length - 1], more = Math.max(1.1, Math.pow(w[0] / Math.min(q.dpr, st.dens), 2)), up = () => { this.regain(q, st); this.raisedAt = performance.now(); }; this.wellT = this.trust - 5;
+      if (!X) { if (this.quick !== false) up(); } else if (!this.clock) this.watch_(X, 24, () => true, T => { const ms = T[Math.floor((T.length - 1) * 0.6)] || 99; if (ms * more < this.due * 0.6) up(); else this.wellT = 0; }); return;
     }
-    if (was !== [q.dpr, S.mapSize.x, q.ao, q.mist, st.post.main.samples].join()) st.size(innerWidth, innerHeight); this.frames = this.since = this.slowT = this.slowS = 0;
+    if ((this.frames < 130 && this.since < 5) || this.slowT < 0.027 || this.slowS < 0.55) return;
+    if (X) { const ms = this.ask(now, 20000); if (!ms) return; Diag.say(`slow: the card takes ${ms.toFixed(1)} of ${(this.slowT * 1000).toFixed(1)}`); if (ms < this.slowT * 550 && ms < this.due * 0.8) return; this.askAt = 0; this.down(ms / (this.due * 0.7), this.slowT > 0.030); }
+    else this.down(this.slowT > 0.09 ? 2.4 : this.slowT > 0.05 ? 1.7 : 1.3, this.slowT > 0.030);
   }
-  /* one step down. None of these makes the graphics card build anything again */
-  lower(q, st) {
-    const S = st.sun.shadow, small = n => { S.mapSize.set(n, n); if (S.map) { S.map.dispose(); S.map = null; } st.sunR = 0; };
-    /* The sharpness of the picture goes last, and never far: soft things first, then shadows, then the shade in the corners */
-    q.dpr = Math.min(q.dpr, st.dens || 9); const mist = q.mist === undefined ? 1 : q.mist; if (q.dpr > 1.6) q.dpr = 1.6; else if (S.mapSize.x > 1024) small(1024); else if (q.ao !== false) q.ao = false; else if (mist > 0.5) q.mist = 0.5; else if (q.dpr > 1.25) q.dpr = 1.25; else if (st.post && st.post.main.samples > 2) st.post.soften(2); else if (S.mapSize.x > 512) small(512); else if (q.dpr > 1) q.dpr = 1; else if (q.dpr > 0.85 && this.slowT > 0.042) q.dpr = 0.85; else return false; return true;
+  /* On the start screen: how long does one picture really take here? A graphics card that is quick gets a finer picture, and one that is too slow is asked
+     for less from the start. Sixty ordinary pictures are timed on the way */
+  measure() {
+    const st = this.stage, q = st.quality, gl = st.r.getContext(); if (window.__TEST__ && !window.__PROBE__ || st.lost || !st.post || !q.post || q.light || document.hidden) { this.measured = true; return; } if (st.works.jobs.length || Pics.q.length || this.store || performance.now() < (this.nextLook || 0)) return; /* not while something is still being made */
+    const X = this.watchX(); if (!X) this.measured = true; else if (!this.clock) this.watch_(X, 64, () => this.screen === 'front', T => { if (T.length > 20) this.judge(T); else this.measured = true; });
   }
+  /* so many pictures with a stopwatch beside them, as long as it makes sense; then their times, the shortest first */
+  watch_(X, most, here, end) { this.clock = { X: X === true ? null : X, gl: this.stage.r.getContext(), most, here, end, wait: [], T: [], n: 0, late: 0, busy: 0 }; }
+  timed() {
+    const C = this.clock, { gl, X } = C, done = () => { this.clock = null; for (const w of C.wait) gl.deleteQuery(w); C.end(C.T.sort((a, b) => a - b)); }; if (!C.here() || this.stage.lost) { for (const q of C.wait) gl.deleteQuery(q); this.clock = null; this.stage.draw(); return; }
+    if (!X) { /* from the moment everything is handed over until the card says that it is done. One picture at a time */
+      this.stage.draw(); if (C.n < C.most && !C.busy) { C.n++; C.busy = 1; const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t0 = performance.now(), ch = this.bell || (this.bell = new MessageChannel()); gl.flush(); ch.port1.onmessage = () => { const t = performance.now() - t0; if (gl.isContextLost()) C.busy = 0; else if (t > 300 || gl.getSyncParameter(f, gl.SYNC_STATUS) === gl.SIGNALED) { gl.deleteSync(f); C.T.push(t); C.busy = 0; } else ch.port2.postMessage(0); }; ch.port2.postMessage(0); }
+      if (C.n >= C.most && (!C.busy || ++C.late > 30)) done(); return;
+    }
+    const q = C.n < C.most ? gl.createQuery() : null; if (q) { C.n++; gl.beginQuery(X.TIME_ELAPSED_EXT, q); } this.stage.draw(); if (q) { gl.endQuery(X.TIME_ELAPSED_EXT); C.wait.push(q); }
+    while (C.wait.length && gl.getQueryParameter(C.wait[0], gl.QUERY_RESULT_AVAILABLE)) { const w = C.wait.shift(); if (!gl.getParameter(X.GPU_DISJOINT_EXT)) C.T.push(gl.getQueryParameter(w, gl.QUERY_RESULT) / 1e6); gl.deleteQuery(w); }
+    if (C.n >= C.most && (!C.wait.length || ++C.late > 90)) done();
+  }
+  /* T: what single pictures took, the shortest first. Whatever else the card is doing just then can only make them longer. So the short ones show what it can do, and before anything is taken away
+     it gets three looks, some seconds apart. In a fight a picture takes about half as long again, and that has to fit between two pictures */
+  judge(T) {
+    const st = this.stage, q = st.quality, at = k => T[Math.floor((T.length - 1) * k)], ms = this.drawMs = Math.min(this.drawMs || 999, at(0.2)), k = ms / (this.due * 0.62); this.looks = (this.looks || 0) + 1; this.quick = k < 1.1; Diag.say(`one picture takes ${at(0.2).toFixed(1)}, mostly ${at(0.6).toFixed(1)}, of ${this.due.toFixed(1)}`);
+    if (!this.quick && this.looks < 3 && k < 3) { this.nextLook = performance.now() + 4000; return; } this.measured = true;
+    const room = Math.min(16.7, this.due), top = st.top(), to = Math.min(top, q.dpr * Math.min(1.3, Math.sqrt(0.40 * room / at(0.6)))); if (to > q.dpr * 1.03) { q.dpr = to; st.size(innerWidth, innerHeight); } else if (!this.quick) this.down(k, k > 2); this.frames = this.since = this.slowT = this.slowS = this.wellT = 0;
+  }
+  /* k: how many times too much the card has to do. Steps are taken until it fits */
+  down(k, hard) {
+    const st = this.stage, q = st.quality; let n = 0, f = 0; while (k > 1.04 && (f = this.lower(q, st, hard))) { k *= f; n++; } if (!n) return 0; st.size(innerWidth, innerHeight); this.frames = this.since = this.slowT = this.slowS = this.wellT = 0;
+    if (this.raisedAt && performance.now() - this.raisedAt < 60000) this.trust = Math.min(1200, this.trust * 4); this.raisedAt = 0; /* too early: it is left alone for longer */ Diag.say(`a little less from here: ${q.dpr.toFixed(2)}, ${n} steps`); return n;
+  }
+  /* One step; what comes back is how much of the work is left. Fewer points help the card more than anything else, and a step of it hardly shows: so they go first, down to where it would.
+     Smoke at half its fineness, the shade in the corners, shadows and edges hardly help, and everybody would see it: they stay as long as possible. None of it makes the card build anything again */
+  lower(q, st, hard) {
+    const S = st.sun.shadow, was = this.now_(q, st), own = devicePixelRatio || 1, least = Math.min(own > 2.4 ? 1.6 : Math.max(1, Math.min(own, 2) * 0.72), (st.finest || 1.25) * 0.8), last = Math.min(least, own > 2.4 ? (hard ? 1.1 : 1.3) : hard ? 0.85 : 1), /* a phone with three points to one shows every step twice as plainly */ to = d => { const f = Math.pow(d / q.dpr, 2); q.dpr = d; return f; }; let f = 0; q.dpr = Math.min(q.dpr, st.dens || 9);
+    if (q.dpr > least + 0.01) f = to(Math.max(least, q.dpr * 0.93)); else if (q.mist === undefined || q.mist > 0.5) { q.mist = 0.5; f = 0.94; } else if (q.ao !== false) { q.ao = false; f = 0.93; } else if (st.post && st.post.main.samples > 2) { st.post.soften(2); f = 0.87; } else if (S.mapSize.x > 1024) { st.shade(1024); f = 0.97; } else if (q.dpr > last + 0.01) f = to(Math.max(last, q.dpr * 0.93)); else if (hard && S.mapSize.x > 512) { st.shade(512); f = 0.97; }
+    if (f) st.spared.push(was); return f;
+  }
+  now_(q, st) { return [q.dpr, st.sun.shadow.mapSize.x, q.ao, q.mist, st.post ? st.post.main.samples : 0]; }
+  /* and one step up again: everything as it was before the last step down */
+  regain(q, st) { const w = st.spared.pop(); q.dpr = w[0]; if (st.sun.shadow.mapSize.x !== w[1]) st.shade(w[1]); q.ao = w[2]; q.mist = w[3]; if (st.post && w[4]) st.post.soften(w[4]); st.size(innerWidth, innerHeight); Diag.say(st.spared.length ? `one step up: ${q.dpr.toFixed(2)}` : 'all detail is back'); }
   /* how fast the story runs. While moves play it takes its time, so that each one can be followed from beginning to end */
   flowing() { const b = this.b; return this.screen !== 'battle' || !b || this.over || this.view.intro ? 1 : this.view.cine ? (this.view.cine.noon ? RULES.pace.noon : RULES.pace.film) : b.phase === 'pick' || b.phase === 'new' ? 1 : RULES.pace.move; }
   step(real) {
-    if (!this.view) return; if (!this.measured && this.screen === 'front' && this.F && this.F.t > 4.2 && this.F.landed >= 3) this.measure(); if (this.paused) { this.stage.update(0, real); return; } if (this.ahead) this.runAhead();
+    if (!this.view) return; this.turned = (this.turned || 0) + 1; /* pictures so far */ if (this.later_ && this.later_.length) { try { this.later_.shift()(); } catch (e) { setTimeout(() => { throw e; }); /* told, but the picture goes on */ } } if (!this.measured && this.screen === 'front' && this.F && this.F.t > 4.2 && this.F.landed >= 3) this.measure(); if (this.paused) { this.stage.update(0, real); return; } if (this.ahead) this.runAhead();
     this.flow = (this.flow || 1) + (this.flowing() - (this.flow || 1)) * (1 - Math.exp(-real * 7)); let dt = real * (this.screen === 'battle' && !this.over ? Save.d.speed : 1) * this.flow;
     if (this.view.slow > 0) { const k = this.view.slow / 0.4; dt *= 1 - 0.45 * k * k * (3 - 2 * k); this.view.slow -= real; } // a heavy blow holds its breath: time slows, and picks up again, without ever standing still
     if (this.b && this.screen === 'battle' && !this.view.intro) this.b.update(dt);
@@ -145,9 +219,10 @@ class Game {
   }
   team() {
     this.b = null; this.over = null; this.show = this.lesson = null; const from = this.screen; this.go('team'); this.stage.still = true; Sound.heat = 0; Sound.sky = 'dawn'; this.view.show(this.crew); this.crew.forEach((id, i) => { if (!Cast.on(id) || !this.clad(id)) this.seat(i, id); }); this.focus = this.crew[this.slot]; $('names').innerHTML = ''; this.drawTeam(); this.fit(); this.frameTeam(0); this.stage.setSky(this.round().home || 'dawn');
+    clearTimeout(this.skyT); if (!window.__TEST__) this.skyT = setTimeout(() => { if (this.screen !== 'team') return; this.larder(); this.stage.ahead(this.worlds_([...this.crew, ...this.round().rivals]), () => this.screen === 'team'); }, 1200);
   }
   async seat(i, id) { // someone new takes a place, as soon as they have arrived
-    const el = $('slots').children[i * 2 + 1]; if (!Cast.on(id) || !this.clad(id)) { if (el && !Cast.got[id]) el.classList.add('wait'); try { await Cast.ready(id, true); await this.dressed(id); } catch (e) { return; } } if (this.screen !== 'team' || this.crew[i] !== id) return; if (!this.view.entryReady(id)) { await this.entrance(id, 0.8); if (this.screen !== 'team' || this.crew[i] !== id) return; } this.view.swap(i, id); const e2 = $('slots').children[i * 2 + 1]; if (e2) e2.classList.remove('wait');
+    const el = $('slots').children[i * 2 + 1]; if (!Cast.on(id) || !this.clad(id)) { if (el && !Cast.got[id]) el.classList.add('wait'); try { await Cast.ready(id, true); await this.dressed(id); } catch (e) { return; } } if (this.screen !== 'team' || this.crew[i] !== id) return; let me = this.view.actors.find(a => a), own; if (!me) { me = own = this.view.put(id, i); own.root.visible = own.blob.visible = false; } /* nobody here yet: what they come in with is tried out on themselves */ if (!this.view.entryReady(id, me)) { await this.entrance(id, 1.6, me); if (this.screen !== 'team' || this.crew[i] !== id) { if (own) own.drop(); return; } } this.view.swap(i, id, own); this.larder(); const e2 = $('slots').children[i * 2 + 1]; if (e2) e2.classList.remove('wait');
   }
   frameTeam(speed) {
     this.fit(); const st = this.stage, tall = (st.w - st.sideGoal) / Math.max(200, st.h - st.panelGoal) < 1.25; st.goal = { pos: V(0, 1.55, 7.4), at: V(0, 0.98, 0), fit: [tall ? 3.95 : 5.4, tall ? 7.0 : 6.6], speed };
@@ -170,12 +245,15 @@ class Game {
   newBattle() { return new Battle({ ...this.deal(), on: (e, d) => this.view.on(e, d) }); }
   /* who of your team still needs a move from you. With friends some of them are theirs (see friends.js) */
   dueMine() { return this.b.due(); }
+  /* whose skies may be opened in this fight */
+  worlds_(ids) { return [...new Set([this.round().home || 'dawn', ...ids.map(i => FIGHTERS[i] && FIGHTERS[i].world)])].filter(n => SKIES[n]); }
   async fight() {
     if (this.busy || !this.ready()) return; const r = this.round(), need = [...this.crew, ...r.rivals];
-    if (!await this.bring(need, 'Calling the rivals', 'Could not reach a fighter. Tap to go back.', this.matter)) return;
+    const skies = this.worlds_(need), there = Promise.all(skies.map(n => this.stage.loadSky(n).catch(() => null))); /* the sky of everybody who may open one is there before they do */
+    if (!await this.bring(need, 'Calling the rivals', 'Could not reach a fighter. Tap to go back.', this.matter)) return; if (!skies.every(n => this.stage.skyTex[n])) { const from = this.screen; this.busy = true; await Promise.race([there, new Promise(r => setTimeout(r, 2500))]); this.busy = false; if (this.screen !== from) return; }
     this.over = null; this.go('battle'); $('deck').classList.remove('away'); $('plates').hidden = false; $('bodies').hidden = false; document.querySelector('#battle .top').hidden = false; $('banner').hidden = $('phase').hidden = true; this.stage.still = false; Sound.heat = 1; Sound.sky = r.home || 'dawn';
-    this.b = this.newBattle(); this.films = new Set(); this.ahead = 0; this.blind = false; this.foreKey = ''; $('veil').hidden = true; this.view.bind(this.b); this.me = this.b.units[0]; this.goal = this.b.units[4]; this.hintT = 0; this.callT = 0; this.ribT = 0; $('call').hidden = true; $('hint').hidden = true; $('pops').innerHTML = '';
-    this.stage.setSky(r.home || 'dawn'); this.sky(r.home); this.low = true; $('deck').classList.add('low'); $('battle').classList.remove('picking'); this.buildHud(); this.fit(); this.toggles();
+    this.b = this.newBattle(); this.films = new Set(); this.ahead = 0; this.blind = false; this.foreKey = ''; $('veil').hidden = true; this.view.bind(this.b); this.me = this.b.units[0]; this.goal = this.b.units[4]; this.larder([...need, 'all']); this.hintT = 0; this.callT = 0; this.ribT = 0; $('call').hidden = true; $('hint').hidden = true; $('pops').innerHTML = '';
+    for (const n of skies) if (this.stage.skyTex[n]) this.stage.env(n); this.stage.setSky(r.home || 'dawn'); this.sky(r.home); this.low = true; $('deck').classList.add('low'); $('battle').classList.remove('picking'); this.buildHud(); this.fit(); this.toggles();
     if (!this.stage.works.open) { this.view.warm(); this.view.actors.forEach(a => { if (a) this.view.entryReady(a.id, a); }); /* what they come in with is needed first */ await this.settle(8, 'Getting the effects ready'); if (!this.b || this.screen !== 'battle') return; this.stage.realm.warm([...this.b.units.map(u => u.id), 'noon']); }
     if (this.show || (window.__TEST__ && !this.wantIntro) || !this.view.dir.cine || this.b.turn) { this.stage.battleShot(4); this.stage.view.pos.set(3.5, 2.4, 9.5); this.stage.view.at.set(0, 1.2, -2); return; }
     this.away(true); const st = this.stage, n = Save.d.round, b = $('banner'); st.panel = st.panelGoal = st.inset = st.insetGoal = 0; b.className = 'intro w-' + (r.home || 'dawn'); b.innerHTML = `<b>${r.name}</b><br><span>${this.where()}</span>`; b.hidden = false; this.view.openIntro(); Sound.fx('bell', 0.7); Sound.fx('panel');
@@ -186,9 +264,9 @@ class Game {
   away(on) { $('deck').classList.toggle('away', on); $('plates').hidden = $('bodies').hidden = on; document.querySelector('#battle .top').hidden = on; }
   introEnd() { $('banner').hidden = true; this.away(false); this.fit(); }
   /* the slab stands tall while you pick and sinks while the moves play */
-  deck(low) { if (this.low === low) return; this.low = low; $('deck').classList.toggle('low', low); $('battle').classList.toggle('picking', !low); this.fit(); if (!this.view.dir.on && !this.view.cine && !this.view.intro) this.stage.battleShot(4.5); }
+  deck(low) { if (this.low === low) return; this.low = low; $('deck').classList.toggle('low', low); $('battle').classList.toggle('picking', !low); const go = () => { if (this.screen !== 'battle') return; this.fit(); if (!this.view.dir.on && !this.view.cine && !this.view.intro) this.stage.battleShot(4.5); }; if (this.box) go(); else this.soon(go); }
   buildHud() {
-    this.cache = {}; const foes = this.b.units.filter(u => u.side), mine = this.b.units.filter(u => !u.side), bar = '<span class="bar"><i class="lag"></i><i class="ghost" style="transform:scaleX(0)"></i><i class="hp"></i><i class="guard" style="transform:scaleX(0)"></i><span class="n"></span></span>';
+    this.cache = {}; this.hands = new Map(); this.pipKey = ''; const foes = this.b.units.filter(u => u.side), mine = this.b.units.filter(u => !u.side), bar = '<span class="bar"><i class="lag"></i><i class="ghost" style="transform:scaleX(0)"></i><i class="hp"></i><i class="guard" style="transform:scaleX(0)"></i><span class="n"></span></span>';
     $('plates').innerHTML = foes.map((u, i) => `<button class="plate" data-i="${i}" aria-label="Target ${u.f.name}, ${WORLDS[u.world].name}, weak to ${WORLDS[u.world].loses.map(w => WORLDS[w].name).join(' and ')}"><span class="weaks" title="Weak to ${WORLDS[u.world].loses.map(w => WORLDS[w].name).join(' and ')}">${WORLDS[u.world].loses.map(w => `<span class="weak w-${w}">${icon(w)}</span>`).join('')}</span><span class="nm">${u.f.short || u.f.name}</span>${bar}<span class="said" hidden></span><span class="marks"></span></button>`).join('');
     this.plates = [...$('plates').children]; $('bodies').innerHTML = foes.map(() => '<button tabindex="-1"></button>').join(''); this.bodies = [...$('bodies').children]; this.plates.forEach((p, i) => { p.onclick = () => this.aim(foes[i]); this.bodies[i].onclick = () => this.aim(foes[i]); });
     $('chips').innerHTML = mine.map((u, i) => `<button class="chip w-${u.world}" data-i="${i}"><span class="face" style="background-image:url(${this.faces[u.id]})"></span><span class="who"><span class="name">${u.f.short || u.f.name}</span>${bar}</span><span class="said"></span><span class="marks"></span><b class="num" hidden></b><span class="abs"></span></button>`).join('');
@@ -198,8 +276,12 @@ class Game {
   aim(u) { if (!this.b || u.ko || this.over || this.b.phase !== 'pick' || !this.may('aim', u.slot)) return; this.goal = u; this.did('aim'); Sound.fx('tap'); if (this.me.pick) this.b.point(this.me, u); }
   buildMoves() {
     const u = this.me, d = $('deck'); WORLD_IDS.forEach(w => d.classList.toggle('w-' + w, w === u.world)); for (const k in this.cache) if (/^[vgp]\d$/.test(k)) delete this.cache[k];
-    $('moves').innerHTML = ['quick', 'strong', 'skill'].map(k => { const m = u.f[k]; return `<button class="move ${k} w-${u.world}${m.name.length + m.say.length > 44 ? ' much' : ''}" data-k="${k}" aria-label="${m.name}. ${m.cost ? 'Costs ' + m.cost : 'Free'}. ${m.text}"><span class="cloth"><span class="veil"></span><span class="txt"><b>${m.name}</b><span>${m.say}</span></span></span><span class="cost">${m.cost ? '<u></u>'.repeat(m.cost) : 'Free'}</span><span class="medal">${GLYPH.icon(signOf(u, k))}<span class="left" hidden></span></span><em class="tag" hidden></em></button>`; }).join('');
-    this.peek = null; this.moveEls = [...$('moves').children]; this.moveEls.forEach(b => { b.onclick = () => { if (performance.now() - (this.pulledAt || -999) > 90) this.order(b.dataset.k); }; b.onpointerdown = e => this.grab(e, b.dataset.k); b.onpointermove = e => { if (e.pointerType === 'mouse' && this.peek !== b.dataset.k && Math.abs(e.movementX) + Math.abs(e.movementY) > 0 && this.stage.time - (this.pickAt || -9) > 0.7 && this.b && this.b.can(this.me, b.dataset.k) === 'ok') this.peek = b.dataset.k; }; b.onpointerleave = () => { this.peek = null; }; });
+    const H = this.hands || (this.hands = new Map()), key = u.id + ['quick', 'strong', 'skill'].map(k => u.f[k].name).join('|'); let T = H.get(key); if (!T) { const t = document.createElement('div'); t.innerHTML = ['quick', 'strong', 'skill'].map(k => { const m = u.f[k]; return `<button class="move ${k} w-${u.world}${m.name.length + m.say.length > 44 ? ' much' : ''}" data-k="${k}" aria-label="${m.name}. ${m.cost ? 'Costs ' + m.cost : 'Free'}. ${m.text}"><span class="cloth"><span class="veil"></span><span class="txt"><b>${m.name}</b><span>${m.say}</span></span></span><span class="cost">${m.cost ? '<u></u>'.repeat(m.cost) : 'Free'}</span><span class="medal">${GLYPH.icon(signOf(u, k))}<span class="left" hidden></span></span><em class="tag" hidden></em></button>`; }).join(''); H.set(key, T = [...t.children]); T.forEach(b => this.handle(b)); }
+    $('moves').replaceChildren(...T); this.peek = null; this.moveEls = T;
+  }
+  /* what a card does when it is touched */
+  handle(b) {
+    b.onclick = () => { if (performance.now() - (this.pulledAt || -999) > 90) this.order(b.dataset.k); }; b.onpointerdown = e => this.grab(e, b.dataset.k); b.onpointermove = e => { if (e.pointerType === 'mouse' && this.peek !== b.dataset.k && Math.abs(e.movementX) + Math.abs(e.movementY) > 0 && this.stage.time - (this.pickAt || -9) > 0.7 && this.b && this.b.can(this.me, b.dataset.k) === 'ok') this.peek = b.dataset.k; }; b.onpointerleave = () => { this.peek = null; };
   }
   /* an ability is tapped, or pulled out of its card and dropped on whoever it is meant for */
   grab(e, k) {
@@ -217,9 +299,9 @@ class Game {
   }
   nearest(x, y) { let best = null, far = 1e9; for (const u of this.b.live(1)) { const a = this.view.of(u), p = this.stage.screen(V(a.home.x, a.size * 0.5, a.home.z)), d = Math.hypot(p.x - x, (p.y - y) * 0.5); if (d < far) { far = d; best = u; } } return best; }
   /* places along the curved edge of the slab, k on each side of the sun */
-  rim(k, i) { const n = k * 2, side = i < k ? 0 : 1, w = (30.4 - 1.4 * (k - 1)) / k, x = (side ? 65.6 : 4) + (i % k) * (w + 1.4) + w / 2, u = (x - 50) / 50, W = $('deck').offsetWidth || Math.min(innerWidth, 540); return { x, w, y: 34 * (1 - Math.sqrt(1 - u * u)), a: Math.atan((34 * u / Math.sqrt(1 - u * u)) / (W / 2)), n }; }
+  rim(k, i) { const n = k * 2, side = i < k ? 0 : 1, w = (30.4 - 1.4 * (k - 1)) / k, x = (side ? 65.6 : 4) + (i % k) * (w + 1.4) + w / 2, u = (x - 50) / 50, W = this.slab().wide || Math.min(innerWidth, 540); return { x, w, y: 34 * (1 - Math.sqrt(1 - u * u)), a: Math.atan((34 * u / Math.sqrt(1 - u * u)) / (W / 2)), n }; }
   pips() {
-    const full = this.b ? Math.max(6, this.b.sides[0].full) : 6, k = Math.ceil(full / 2); $('pips').innerHTML = Array.from({ length: full }, (_, i) => { const p = this.rim(k, i >= k ? i - k + k : i); return `<i class="${i >= 6 ? 'more' : ''}" style="left:${(p.x - p.w / 2).toFixed(2)}%;width:${p.w.toFixed(2)}%;top:${(p.y + 11).toFixed(1)}px;rotate:${p.a.toFixed(3)}rad"></i>`; }).join(''); this.cache.en = null;
+    const full = this.b ? Math.max(6, this.b.sides[0].full) : 6, k = Math.ceil(full / 2), key = full + '/' + this.slab().wide; if (key === this.pipKey) return; this.pipKey = key; $('pips').innerHTML = Array.from({ length: full }, (_, i) => { const p = this.rim(k, i >= k ? i - k + k : i); return `<i class="${i >= 6 ? 'more' : ''}" style="left:${(p.x - p.w / 2).toFixed(2)}%;width:${p.w.toFixed(2)}%;top:${(p.y + 11).toFixed(1)}px;rotate:${p.a.toFixed(3)}rad"></i>`; }).join(''); this.cache.en = null;
     if (this.orderEls) this.orderEls.forEach((e, i) => { const p = this.rim(3, i); e.style.left = p.x + '%'; e.style.top = (p.y + 13).toFixed(1) + 'px'; });
   }
   /* whose move are we choosing */
@@ -228,7 +310,7 @@ class Game {
     const b = this.b, u = this.me; if (!b || this.over || this.view.intro) return; if (this.view.cine) return; Sound.start(); if (b.phase !== 'pick' || b.sides[0].auto || this.stage.time - (this.pickAt || -9) < 0.16 || !this.may('move', k)) return;
     const r = b.pick(u, k, this.goal);
     if (r === 'ok') { if (k === 'guard') Sound.fx('deploy'); else Sound.equip(u.world, k); this.pickAt = this.stage.time; this.review = false; this.view.lingerU = u; this.view.linger = 0.62; this.hush('n_plan'); this.hush('t_aim'); this.follow(u); this.did('move'); return; }
-    Sound.fx('no'); if (r === 'energy') this.energy(); const has = b.sides[0].sun;
+    Sound.fx('no'); const has = b.sides[0].sun;
     if (r === 'energy') this.say('t_low', 'Not enough energy left for that. Guard is free, or change another pick.', 5, true);
     if (r === 'gauge') this.say('t_sun', 'Land hits to fill the sun. When it is full, one fighter can use a Skybreak.', 5, true);
     if (r === 'sun') this.say('t_one', `${has.f.name} already has the Skybreak this turn.`, 4, true);
@@ -258,7 +340,7 @@ class Game {
   on(e, d) {
     const b = this.b; if (this.show) { if (e === 'turn' && this.show.on) setTimeout(() => this.endShow(), 0); return; } if (this.lesson && e === 'plan') this.lessonTurn(b.turn);
     if (e === 'turn') { this.review = false; this.view.linger = 0;
-      if (this.goal.ko) this.goal = b.live(1)[0] || this.goal; this.me = b.due()[0] || b.live(0)[0] || this.me; this.buildMoves(); this.pips(); this.deck(b.sides[0].auto); if (!this.lesson) this.ribbon('mine', `Turn ${d.n}`, b.sides[0].auto ? 'Your team picks' : 'Pick your moves', 1.25); Sound.fx('bell', 0.35);
+      if (this.goal.ko) this.goal = b.live(1)[0] || this.goal; this.me = b.due()[0] || b.live(0)[0] || this.me; const here = f => () => { if (this.b === b && !this.over) f(); }; this.soon(here(() => { this.buildMoves(); this.pips(); })); this.soon(here(() => { if (b.phase === 'pick') this.deck(b.sides[0].auto); })); if (!this.lesson) this.soon(here(() => { if (b.phase === 'pick') this.ribbon('mine', `Turn ${d.n}`, b.sides[0].auto ? 'Your team picks' : 'Pick your moves', 1.25); })); Sound.fx('bell', 0.35);
     }
     if (e === 'phase') { if (d.phase === 'play') { this.deck(true); this.hintT = 0; $('hint').hidden = true; if (b.queue.some(o => o.u.side === d.side && o.state === 'wait')) this.now(d.side); else this.ribT = Math.min(this.ribT, 0.01); } if (d.phase === 'theirs') this.now(d.side); }
     if (e === 'plan' && !b.sides[0].auto && !this.lesson) this.teach(b.turn);
@@ -272,7 +354,6 @@ class Game {
   }
   /* whose moves play now */
   now(side) { if (side) this.ribbon('foes', '', 'Rivals move', 1.05); else this.ribbon('mine', '', 'Your team moves', 1.05); }
-  energy() { const p = $('pips'); p.classList.remove('flash'); void p.offsetWidth; p.classList.add('flash'); }
   sky(w) { this.skyW = w; const t = $('skyTag'); t.className = 'w-' + (w || 'dawn'); t.innerHTML = `<span class="dial">${icon(w || 'dawn')}</span>${w ? WORLDS[w].name + ' sky, +30%' : 'Open sky'}`; this.cache.skyL = null; if (w && this.view.cine && !this.view.cine.u.side) this.later = () => this.say('t_sky', `You hold the sky. ${WORLDS[w].name} fighters hit 30% harder for 3 turns.`, 7); }
   cine(c) {
     if (this.show) { this.stage.insetGoal = 0; return; }
@@ -280,11 +361,11 @@ class Game {
     if (c) { b.className = 'w-' + (c.noon ? 'dawn' : c.u.world) + ' film'; b.innerHTML = `<b>${c.mv.name}</b><br><span>${c.noon ? c.us.map(u => u.f.name).join(', ') : c.u.f.name + (c.u.side ? ', rival' : '')}</span>`; }
   }
   /* a ribbon across the arena says what happens now */
-  ribbon(kind, small, big, sec) { const r = $('phase'); r.hidden = true; void r.offsetWidth; r.className = kind; r.innerHTML = `${small ? `<span>${small}</span>` : ''}<b>${big}</b>`; r.hidden = false; this.ribT = sec; }
+  ribbon(kind, small, big, sec) { const r = $('phase'); r.className = kind + ((this.flip = !this.flip) ? ' anew' : ''); r.innerHTML = `${small ? `<span>${small}</span>` : ''}<b>${big}</b>`; r.hidden = false; this.ribT = sec; }
   /* the fighter calls the move: portrait and name slide in from their side */
-  call(u, a) { if (this.show) return; const c = $('call'); if (!$('phase').hidden) { $('phase').hidden = true; this.ribT = 0; } /* one label at a time */ c.hidden = true; void c.offsetWidth; c.className = `w-${u.world} ${u.side ? 'foe' : 'ally'} ${a.key}${(a.gather ? 'Gathering power' : a.mv.name).length > 11 ? ' long' : ''}`; c.innerHTML = `<i style="background-image:url(${this.faces[u.id]})"></i><b>${a.gather ? 'Gathering power' : a.mv.name}</b><span>${u.f.name}${a.target && a.target !== u && a.mv.target === 'one' ? `<svg class="i"><use href="#i-right"/></svg>${a.target.f.name}` : ''}</span>${GLYPH.icon(signOf(u, a.gather ? 'sky' : a.key))}`; c.hidden = false; this.callT = a.gather ? RULES.gather - 0.3 : a.wind + (a.mv.hits || [0.2]).slice(-1)[0] + 0.15; }
+  call(u, a) { if (this.show) return; let c; if (!$('phase').hidden) { $('phase').hidden = true; this.ribT = 0; } /* one label at a time */ c = this.anew('call'); c.className = `w-${u.world} ${u.side ? 'foe' : 'ally'} ${a.key}${(a.gather ? 'Gathering power' : a.mv.name).length > 11 ? ' long' : ''}`; c.innerHTML = `<i style="background-image:url(${this.faces[u.id]})"></i><b>${a.gather ? 'Gathering power' : a.mv.name}</b><span>${u.f.name}${a.target && a.target !== u && a.mv.target === 'one' ? `<svg class="i"><use href="#i-right"/></svg>${a.target.f.name}` : ''}</span>${GLYPH.icon(signOf(u, a.gather ? 'sky' : a.key))}`; c.hidden = false; this.callT = a.gather ? RULES.gather - 0.3 : a.wind + (a.mv.hits || [0.2]).slice(-1)[0] + 0.15; }
   /* what luck brought, shown where the move was called */
-  result(u, r) { if (this.show) return; const c = $('call'); c.hidden = true; void c.offsetWidth; c.className = `w-${u.world} ${u.side ? 'foe' : 'ally'} skill result`; c.innerHTML = `<i style="background-image:url(${this.faces[u.id]})"></i><b>${r.name}</b><span>${u.side ? r.foe : r.say}</span>`; c.hidden = false; this.callT = 1.7; }
+  result(u, r) { if (this.show) return; const c = this.anew('call'); c.className = `w-${u.world} ${u.side ? 'foe' : 'ally'} skill result`; c.innerHTML = `<i style="background-image:url(${this.faces[u.id]})"></i><b>${r.name}</b><span>${u.side ? r.foe : r.say}</span>`; c.hidden = false; this.callT = 1.7; }
   say(id, text, sec = 6, again = false) { if (this.show || this.lesson) return; if (!again && Save.d.seen[id]) return; if (!again) { Save.d.seen[id] = 1; Save.put(); } this.hintId = id; this.hintT = sec; $('hint').textContent = text; }
   hush(id) { if (this.hintId === id) { this.hintT = 0; $('hint').hidden = true; } }
   wipe() { $('pops').replaceChildren(); } // the picture has changed: numbers from the last one would sit on the wrong person
@@ -319,7 +400,7 @@ class Game {
     if (this.show) { this.showStep(real); return; } this.nameTags(real); if (this.lesson) this.lessonStep(real);
     const b = this.b, st = this.stage, D = this.view.dir, foes = b.units.filter(u => u.side), mine = b.units.filter(u => !u.side), s = b.sides[0], me = this.me, cine = this.view.cine, picking = b.phase === 'pick' && !this.over && !this.view.intro, hand = picking && !s.auto, fore = hand ? this.foresee() : null;
     if (this.hintT > 0) { const free = !cine && !this.over && !this.view.intro && $('call').hidden | $('call').classList.contains('out') && !(D.on && D.act && D.act.key !== 'quick') && !(this.ribT > 0); if (free) this.hintT -= real; $('hint').hidden = !free || this.hintT <= 0; }
-    this.set('hinted', !this.low && !$('hint').hidden ? $('hint').textContent : '', () => { if (!cine) this.fit(); }); // hints wait until the stage is quiet
+    this.set('hinted', !this.low && !$('hint').hidden ? $('hint').textContent : '', () => { if (!cine) this.soon(() => { if (this.screen === 'battle' && !this.view.cine) this.fit(); }); }); // hints wait until the stage is quiet
     if (this.ribT > 0 && (this.ribT -= real) <= 0) $('phase').classList.add('out');
     if (this.callT > 0 && (this.callT -= real * Save.d.speed * this.flow) <= 0) $('call').classList.add('out');
     if (cine) this.set('ban', cine.noon ? cine.t > NOONCUT.team + 0.12 && cine.t < NOONCUT.world - 0.14 : cine.t > (cine.film && cine.film.card ? cine.film.card[0] : CUT.card) + 0.10 && cine.t < (cine.film && cine.film.card ? cine.film.card[1] : CUT.wide) - 0.22, v => { $('banner').hidden = !v; }); this.set('quicker', !!cine && !this.ahead && !(Save.d.seen.quicker > 5) && cine.t > 0.8 && cine.t < (cine.noon ? 5.4 : 7.7), v => { $('quicker').hidden = !v; if (v) Save.d.seen.quicker = (Save.d.seen.quicker || 0) + 1; });
@@ -328,7 +409,7 @@ class Game {
     const tell = (el, u, key, hide) => { const [t, c, f] = this.said(u); this.set('s' + key, t + '|' + c + '|' + (f ? f.key : ''), () => { const q = el.querySelector('.said'); q.className = 'said ' + c + (f && t.length > 12 ? ' long' : ''); q.innerHTML = t ? `<span>${t}</span>${f ? `<i class="w-${f.world}" style="background-image:url(${this.faces[f.id]})"></i>` : ''}` : ''; if (hide) { q.hidden = !t; el.classList.toggle('told', !!t); el.classList.toggle('rising', c === 'up'); } }); };
     this.set('tele', picking && foes.some(u => b.charging(u)), v => $('battle').classList.toggle('tele', v));
     foes.forEach((u, i) => {
-      const a = this.view.of(u), el = this.plates[i], body = this.bodies[i]; this.set('k' + i, u.ko, v => { el.classList.toggle('gone', v); el.disabled = v; body.hidden = v; }); this.bars(el, u, 'f' + i, fore); tell(el, u, 'f' + i, true); this.set('aim' + i, picking && u === this.goal && !u.ko, v => { el.classList.toggle('aim', v); el.setAttribute('aria-pressed', v); }); this.set('nf' + i, who === u, v => el.classList.toggle('now', v));
+      const a = this.view.of(u), el = this.plates[i], body = this.bodies[i]; this.set('k' + i, u.ko, v => { el.classList.toggle('gone', v); el.disabled = v; body.hidden = v; }); this.bars(el, u, 'f' + i); /* a rival's bar moves when it is hit, never before: what a pick would do stands on its card */ tell(el, u, 'f' + i, true); this.set('aim' + i, picking && u === this.goal && !u.ko, v => { el.classList.toggle('aim', v); el.setAttribute('aria-pressed', v); }); this.set('nf' + i, who === u, v => el.classList.toggle('now', v));
       if (!D.on && !u.ko) { const p = st.screen(V(a.home.x, a.size * 0.5, a.home.z)); body.style.transform = `translate(${p.x.toFixed(0)}px, ${p.y.toFixed(0)}px)`; }
     });
     mine.forEach((u, i) => {

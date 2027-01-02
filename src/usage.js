@@ -2,7 +2,7 @@
    Using an ability, from the pick to its last turn.
      equip   the fighter takes the stance of the move, the weapon fills
              with power and the ability's sign stands over their head
-     aim     lines and rings on the floor show who it will reach, and how
+     aim     a ring on the floor shows who it will reach
      field   whatever lasts stands in the arena for as long as it works,
              inside a ring with one piece for each turn that is left
      lens    the camera stands behind the one who is choosing
@@ -57,19 +57,17 @@ Actor.prototype.handful = function (o, dt) {
 };
 
 /* ---- where it will go ---- */
-const LOBS = new Set(['pip.quick', 'lumi.quick', 'rafferty.strong', 'maren.quick']);
 class Aim {
-  constructor(view, o) { this.v = view; this.o = o; this.fx = view.fx; this.me = view.of(o.u); this.tone = o.u.side ? 'foe' : this.me.id; this.k = 0; this.paths = []; this.rings = []; this.to = null; const mv = o.mv; this.how = o.key === 'guard' ? 'none' : mv.target === 'self' ? 'self' : mv.target === 'team' ? 'team' : mv.target === 'all' ? 'all' : mv.ram || mv.style === 'melee' ? 'dash' : LOBS.has(this.me.id + '.' + o.key) || mv.style === 'cast' || o.key === 'sky' ? 'lob' : 'shot'; }
+  constructor(view, o) { this.v = view; this.o = o; this.fx = view.fx; this.me = view.of(o.u); this.tone = o.u.side ? 'foe' : this.me.id; this.k = 0; this.rings = []; this.to = null; const t = o.mv.target; this.how = o.key === 'guard' ? 'none' : t === 'self' || t === 'team' || t === 'all' ? t : 'one'; }
   ring(i, kind, r) { const R = this.rings[i]; if (R && R.m.parent) return R; return (this.rings[i] = this.fx.reticle(this.tone, { kind, r })); }
-  path(i, kind, wide) { const P = this.paths[i]; if (P && P.m.parent) return P; return (this.paths[i] = this.fx.path(this.tone, { kind, wide })); }
   update(dt, goal) {
-    this.k = settle(this.k, goal, dt, 9); const o = this.o, v = this.v, me = this.me, a = this.k, sky = o.key === 'sky' ? 1.35 : 1, at = u => v.of(u).home, all = v.b.live(1 - me.side); if (this.how === 'none') return;
+    this.k = settle(this.k, goal, dt, 9); const o = this.o, v = this.v, me = this.me, sky = o.key === 'sky' ? 1.35 : 1, at = u => v.of(u).home, all = v.b.live(1 - me.side); if (this.how === 'none') return;
     if (this.how === 'self') this.ring(0, 1, 0.74).set(at(o.u)); else if (this.how === 'team') v.b.live(me.side).forEach((u, i) => this.ring(i, 1, 0.68).set(at(u)));
-    else if (this.how === 'all') { all.forEach((u, i) => this.ring(i, 0, 0.72 * sky).set(at(u))); this.rings.slice(all.length).forEach(R => R && R.end()); const c = all.reduce((s, u) => s.add(at(u)), V(0, 0, 0)).multiplyScalar(1 / Math.max(1, all.length)), d = way(me.home, c); this.path(0, 0, 0.26).set(me.home.clone().addScaledVector(d, 0.7), c.clone().addScaledVector(d, -1.1)); }
-    else { const t = o.target; if (!t) return; const p = at(t); this.to = this.to ? this.to.lerp(p, 1 - Math.exp(-dt * 14)) : p.clone(); const q = this.to, d = way(me.home, q), h = V(me.home.x, me.h * me.big * 0.66, me.home.z).addScaledVector(d, 0.45); this.ring(0, 0, 0.72 * sky).set(q); if (this.how === 'dash') this.path(0, 0, 0.17 * sky).set(me.home.clone().addScaledVector(d, 0.62), q.clone().addScaledVector(d, -0.78)); else if (this.how === 'shot') this.path(0, 2, 0.12).set(h, V(q.x, 1.0, q.z).addScaledVector(d, -0.25)); else this.path(0, 1, 0.075).set(h, V(q.x, 1.05, q.z), o.mv.style === 'cast' || sky > 1 ? 1.5 : 0.8); }
-    for (const P of [...this.paths, ...this.rings]) if (P && !P.off) P.U.a.value = a;
+    else if (this.how === 'all') { all.forEach((u, i) => this.ring(i, 0, 0.72 * sky).set(at(u))); this.rings.slice(all.length).forEach(R => R && R.end()); }
+    else { const t = o.target; if (!t) return; const p = at(t); this.to = this.to ? this.to.lerp(p, 1 - Math.exp(-dt * 14)) : p.clone(); this.ring(0, 0, 0.72 * sky).set(this.to); }
+    for (const R of this.rings) if (R && !R.off) R.U.a.value = this.k;
   }
-  end() { for (const P of [...this.paths, ...this.rings]) if (P) P.end(0.16); }
+  end() { for (const R of this.rings) if (R) R.end(0.16); }
 }
 
 /* ---- what lasts ---- */
@@ -132,7 +130,7 @@ Object.assign(View.prototype, {
   },
   /* a blow meets a wall: it lights up where it was struck */
   struck(a, from) { if (!a.lasts) return; const d = from ? from.clone().sub(a.root.position).setY(0).normalize() : V(0, 0, 1), p = a.at(0.58).addScaledVector(d, 0.7); for (const k of ['shield', 'guard']) { const L = a.lasts.get(k); if (L && L.tap) L.tap(p); } },
-  /* lines from the ones who have picked to the ones they will reach */
+  /* rings under the ones that a pick will reach */
   aims(dt) {
     const b = this.b, g = this.hud, L = this.lines || (this.lines = new Map()); if (!b) return; const on = !b.over && !this.cine && !this.dir.on && !this.intro, want = new Set(); if (on && b.phase === 'pick') for (const a of this.actors) { const o = a && a.u && a.held; if (o && o.key !== 'guard' && !o.gather) want.add(o); }
     for (const [o, A] of L) { let q = null; if (o.peek) for (const w of want) if (w.peek && w.u === o.u && w.key === o.key) q = w; if (q) { want.delete(q); want.add(o); o.target = q.target; continue; } if (!want.has(o)) { A.end(); L.delete(o); } }

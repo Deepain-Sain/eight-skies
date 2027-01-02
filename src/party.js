@@ -60,22 +60,22 @@ const seatsOf = (S, side) => {
 
 class Party {
   /* was: what was kept when the page was closed (see keep) */
-  constructor({ code, name, crew, kit, host = false, on = () => {}, wire = null, me = '', was = null }) {
-    Object.assign(this, { code, host, on, kit, me: me || short(10), name: tidyName(name) || 'Player', crew: [...crew], side: -1, sideAt: 0, set: -1, S: null, sn: 0, log: {}, mine: null, b: null, c: 0, m: null, shut: false, since: stamp(), heard: 0, hushed: false, people: new Map(), away: false });
+  constructor({ code, name, crew, kit, host = false, on = () => {}, wire = null, me = '', was = null, pal = '' }) {
+    Object.assign(this, { code, host, on, kit, me: me || short(10), name: tidyName(name) || 'Player', pal, crew: [...crew], side: -1, sideAt: 0, set: -1, S: null, sn: 0, log: {}, mine: null, b: null, c: 0, m: null, shut: false, since: stamp(), heard: 0, hushed: false, people: new Map(), away: false });
     if (host) { this.H = { i: short(8), o: 'coop', f: true, e: 1, u: [0, 0], g: 0, d: Together.draw(crew), m: null, q: {}, z: {} }; this.people.set(this.me, this.self()); if (was && was.H) this.restore(was); this.S = this.list(); } else if (was && was.log) { this.log = was.log; this.logOf = was.of; }
     this.wire = (wire || ((c, me, h) => new Wire(c, me, h)))(code, this.me, { hear: (who, d, n) => this.hear(who, d, n), state: () => this.line() });
     this.clock = setInterval(() => this.tick(), 1000); if (this.back) setTimeout(() => { if (!this.shut) this.on('match', this.m); }, 0);
   }
   async open() { this.wire.calling = !this.host; await this.wire.open(); this.send(); }
   /* the one who keeps the list stands on it like everybody else */
-  self() { const o = this.people.get(this.me) || { id: this.me, side: 0, st: 0, n: 0 }; return Object.assign(o, { name: this.name, crew: [...this.crew], kit: this.kit, set: this.set, at: stamp(), away: this.away }); }
+  self() { const o = this.people.get(this.me) || { id: this.me, side: 0, st: 0, n: 0 }; return Object.assign(o, { name: this.name, pal: this.pal, crew: [...this.crew], kit: this.kit, set: this.set, at: stamp(), away: this.away }); }
   get on_() { return [...this.people.values()].filter(p => p.st < 2); }
 
   /* ---- talking ---- */
   send() { if (!this.dirty) { this.dirty = true; this.dueAt = stamp(); } if (this.going || this.shut) return; this.going = setTimeout(() => this.flush(), Math.max(20, 180 - 1000 * (stamp() - (this.beatAt || -9)))); }
   flush() { clearTimeout(this.going); this.going = 0; if (!this.dirty || this.shut) return; this.dirty = false; this.beatAt = stamp(); this.wire.say(this.host ? this.S : this.wish()); this.farewell(); }
   /* what I want, all of it */
-  wish() { const m = this.mine; return { k: 'G', v: PARTY.v, x: rulesMark(), a: this.name, w: this.crew, y: this.papers(), s: stamp() - this.sideAt < 5 ? this.side : -1, r: this.set, z: this.away ? 1 : 0, m: this.m ? this.m.i : '', t: m ? m.t : 0, c: this.c, p: m ? m.p : [], l: m && m.l ? 1 : 0, h: this.need() }; }
+  wish() { const m = this.mine; return { k: 'G', v: PARTY.v, x: rulesMark(), a: this.name, j: this.pal, w: this.crew, y: this.papers(), s: stamp() - this.sideAt < 5 ? this.side : -1, r: this.set, z: this.away ? 1 : 0, m: this.m ? this.m.i : '', t: m ? m.t : 0, c: this.c, p: m ? m.p : [], l: m && m.l ? 1 : 0, h: this.need() }; }
   /* how far my three have come */
   papers() { const o = {}; for (const id of this.crew) o[id] = this.kit ? this.kit(id) : [1, [1, 1, 1, 1], 0]; return o; }
   /* the first turn whose notes I am missing; 0 if there is none */
@@ -101,7 +101,7 @@ class Party {
   /* ---- what everybody does ---- */
   get S() { return this.S_; }
   set S(v) { this.S_ = v; if (v) { const K = this.seen = this.seen || new Map(); v.w.forEach((m, i) => K.set(m[0], [m, i])); } } // whoever has been here keeps their name, even after they left
-  face(id) { const S = this.S; if (!S) return null; const i = S.w.findIndex(x => x[0] === id), o = i < 0 ? this.seen.get(id) : null, m = o ? o[0] : S.w[i]; return m ? { id: m[0], name: m[1], side: m[2], crew: m[3], ready: !o && m[4] === S.g, st: o ? 2 : this.hushed && m[0] === S.h ? 1 : m[5], away: !!m[6], lead: m[0] === S.h, me: m[0] === this.me, no: o ? o[1] : i } : null; }
+  face(id) { const S = this.S; if (!S) return null; const i = S.w.findIndex(x => x[0] === id), o = i < 0 ? this.seen.get(id) : null, m = o ? o[0] : S.w[i]; return m ? { id: m[0], name: m[1], side: m[2], crew: m[3], ready: !o && m[4] === S.g, st: o ? 2 : this.hushed && m[0] === S.h ? 1 : m[5], away: !!m[6], pal: m[7] || '', lead: m[0] === S.h, me: m[0] === this.me, no: o ? o[1] : i } : null; }
   get all() { return this.S ? this.S.w.map(m => this.face(m[0])) : []; }
   get ready() { return !!this.S && this.set === this.S.g; }
   call(name) { this.name = tidyName(name) || this.name; this.changed(); } dress(crew) { this.crew = [...crew]; const m = this.S && this.S.w.find(x => x[0] === this.me); if (m) m[3] = [...crew]; /* at once, for me */ this.changed(); } prepare(on) { this.set = on ? this.S.g : -1; const m = this.S.w.find(x => x[0] === this.me); if (m) m[4] = this.set; this.changed(); } cross(side) { this.side = side; this.sideAt = stamp(); if (this.host) { const me = this.people.get(this.me); if (this.room(side)) me.side = side; } this.changed(); }
@@ -145,7 +145,7 @@ class Party {
   done(how) { const M = this.host && this.H.m; this.skip = this.m && this.m.i; /* the others may still be watching it */ this.b = null; this.mine = null; this.m = null; if (M && M.e === undefined) { M.e = how === 'draw' ? 2 : how === 'win' ? 0 : 1; this.tally(M); this.change(); } else if (!this.host) this.send(); }
   notes(g) { let n = 0; for (const t in g) if (!this.log[t] && Array.isArray(g[t]) && +t > 0 && +t < 999) { this.log[t] = g[t]; n++; } if (n) { this.keep(); this.come(); if (this.b && this.log[this.b.turn] && this.b.phase === 'pick') this.on('orders', this.b.turn); } }
   /* what is needed to come back */
-  keep() { this.on('keep', this.host ? { host: 1, code: this.code, me: this.me, H: this.H, people: [...this.people.values()].map(p => ({ id: p.id, name: p.name, side: p.side, crew: p.crew, y: p.y, st: p.st })), log: this.log } : { code: this.code, me: this.me, log: this.log, of: this.logOf }); }
+  keep() { this.on('keep', this.host ? { host: 1, code: this.code, me: this.me, H: this.H, people: [...this.people.values()].map(p => ({ id: p.id, name: p.name, side: p.side, crew: p.crew, y: p.y, st: p.st, pal: p.pal })), log: this.log } : { code: this.code, me: this.me, log: this.log, of: this.logOf }); }
   tick() {
     const t = stamp(); if (this.shut) return; if (t - (this.beatAt || -99) > PARTY.beat) this.send();
     if (this.host) { if (t - this.since > 6) this.wire.widen(); let ch = false; for (const p of this.people.values()) { if (p.id === this.me) continue; const q = t - p.at; if (p.st === 0 && q > PARTY.quiet) { p.st = 1; ch = true; } if (q > PARTY.gone && !(this.H.m && this.H.m.e === undefined && this.sits(p.id))) { this.people.delete(p.id); ch = true; } } if (ch) { this.weigh(); this.change(); } else if (this.H.m && this.b) this.weigh(); return; }
@@ -159,7 +159,7 @@ class Party {
   news(who, d, n) {
     if (this.S && who !== this.S.h && !this.hushed || this.S && who === this.S.h && n <= this.sn) return; if (d.h !== who || !Array.isArray(d.w) || !d.w.every(m => Array.isArray(m) && typeof m[0] === 'string' && Array.isArray(m[3]))) return;
     const why = d.x !== rulesMark() || d.v !== PARTY.v ? 'version' : d.q && d.q[this.me]; if (why) return this.finish(why); if (!d.w.some(m => m[0] === this.me)) { this.heard = stamp(); if (this.S && this.in) { this.in = false; this.send(); } return; } /* not on the list yet */
-    d.w = d.w.map(m => [String(m[0]), tidyName(m[1]) || 'Player', m[2] === 1 ? 1 : 0, m[3].filter(x => FIGHTERS[x]).slice(0, 3), m[4], m[5] | 0, m[6] ? 1 : 0]); const first = !this.S; this.S = d; this.sn = n; this.heard = stamp(); this.hushed = false; this.in = true; this.wire.calling = false; if (this.side >= 0 && this.face(this.me).side === this.side) this.side = -1; const M = d.m;
+    d.w = d.w.map(m => [String(m[0]), tidyName(m[1]) || 'Player', m[2] === 1 ? 1 : 0, m[3].filter(x => FIGHTERS[x]).slice(0, 3), m[4], m[5] | 0, m[6] ? 1 : 0, /^[0-9a-f]{64}$/.test(m[7]) ? m[7] : '']); const first = !this.S; this.S = d; this.sn = n; this.heard = stamp(); this.hushed = false; this.in = true; this.wire.calling = false; if (this.side >= 0 && this.face(this.me).side === this.side) this.side = -1; const M = d.m;
     if (this.m && (!M || M.i !== this.m.i)) { this.skip = this.m.i; this.m = this.b = this.mine = null; this.on('ended', { why: 'missed' }); } // I was away for so long that the others have begun another one
     if (M && M.g) { if (this.logOf !== M.i) { this.log = {}; this.logOf = M.i; } this.notes(M.g); } if (first) this.keep(); this.come(); if (this.b && this.m) this.team(); this.on('state'); if (M && M.e !== undefined && M.q && this.m && this.m.i === M.i) this.on('ended', { win: M.e === (this.flip() ? 1 : 0), why: 'left' });
   }
@@ -167,7 +167,7 @@ class Party {
   come() { const M = this.S && this.S.m; if (this.host || !M || M.e !== undefined || this.m || !this.plays(M) || this.need() || this.skip === M.i) return; this.m = M; this.set = -1; this.on('match', M); }
 
   /* ---- keeping the list ---- */
-  list() { const H = this.H, M = H.m; return { k: 'S', v: PARTY.v, x: rulesMark(), i: H.i, h: this.me, o: H.o, f: H.f ? 1 : 0, e: H.e, u: H.u, g: H.g, d: H.d, q: H.q, z: H.z, w: this.on_.map(p => [p.id, p.name, p.side, p.crew, p.set, p.st, p.away ? 1 : 0]), m: M ? { ...M, g: Object.fromEntries(Object.entries(this.log).slice(-PARTY.keep)) } : null }; }
+  list() { const H = this.H, M = H.m; return { k: 'S', v: PARTY.v, x: rulesMark(), i: H.i, h: this.me, o: H.o, f: H.f ? 1 : 0, e: H.e, u: H.u, g: H.g, d: H.d, q: H.q, z: H.z, w: this.on_.map(p => [p.id, p.name, p.side, p.crew, p.set, p.st, p.away ? 1 : 0, p.pal || '']), m: M ? { ...M, g: Object.fromEntries(Object.entries(this.log).slice(-PARTY.keep)) } : null }; }
   /* nobody plays against nobody: if a side has run empty, whoever came last goes over */
   share() { const H = this.H, L = this.on_; if (H.o !== 'duel' || L.length < 2 || (H.m && H.m.e === undefined)) return; for (const s of [0, 1]) if (!L.some(p => p.side === s)) L[L.length - 1].side = s; }
   change() { if (!this.host || this.shut) return; this.share(); if (this.H.o === 'coop') this.H.d = Together.apart(this.H.d, seatsOf(this.list(), 0).map(s => s.id)); this.start(); this.S = this.list(); if (this.b && this.m) this.team(); this.send(); this.keep(); this.on('state'); }
@@ -182,7 +182,7 @@ class Party {
       delete H.q[who]; this.people.set(who, p); ch = true; this.fresh = who;
     }
     let nm = name, k = 2; while ([...this.people.values()].some(q => q.id !== who && q.name === nm)) nm = tidyName(name.slice(0, PARTY.name - 2)) + ' ' + k++; p.n = n; p.at = t; const set = d.r === H.g ? H.g : -1, away = !!d.z;
-    if (p.name !== nm || p.crew && p.crew.join() !== crew.join() || !p.crew || p.set !== set || p.st !== 0 || p.away !== away) ch = true; Object.assign(p, { name: nm, crew, y: d.y && typeof d.y === 'object' ? d.y : {}, set, st: 0, away }); if ((d.s === 0 || d.s === 1) && d.s !== p.side && this.room(d.s)) { p.side = d.s; ch = true; }
+    if (p.name !== nm || p.crew && p.crew.join() !== crew.join() || !p.crew || p.set !== set || p.st !== 0 || p.away !== away) ch = true; Object.assign(p, { name: nm, pal: typeof d.j === 'string' && /^[0-9a-f]{64}$/.test(d.j) ? d.j : '', crew, y: d.y && typeof d.y === 'object' ? d.y : {}, set, st: 0, away }); if ((d.s === 0 || d.s === 1) && d.s !== p.side && this.room(d.s)) { p.side = d.s; ch = true; }
     const same = H.m && d.m === H.m.i; if (same && (p.c !== d.c || p.t !== d.t || p.m !== d.m)) { if (p.t !== d.t || p.m !== d.m) p.tAt = t; Object.assign(p, { m: d.m, t: d.t | 0, c: d.c, p: Array.isArray(d.p) ? d.p.filter(x => Array.isArray(x) && x.length === 4 && typeof x[1] === 'string').slice(0, 3) : [], l: !!d.l }); this.weigh(); ch = true; } else if (!same) { p.m = ''; p.t = 0; }
     const from = Math.floor(+d.h) || 0; if (from > 0 && H.m && from <= H.m.t && !(p.fedAt && t - p.fedAt < 1.2)) { p.fedAt = t; const g = {}; for (const q in this.log) if (+q >= from) g[q] = this.log[q]; if (Object.keys(g).length) this.wire.say({ k: 'L', m: H.m.i, g }); } if (ch) this.change(); else if (!this.S.w.some(m => m[0] === who)) this.change();
   }

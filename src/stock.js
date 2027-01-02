@@ -15,12 +15,12 @@
     sionna: fx => [fx.wave(0, () => -90, 1)], nerys: fx => [fx.lampBeam()], tara: fx => { fx.rails([0, 1, 2].map(i => V(i, -90, 0)), { life: 0.01 }); return []; },
     maren: mend, lumi: mend, osric: () => [many(coated())], reed: () => { const q = new T.SkinnedMesh(sheet(), Rig3D.gearMaterial(bare())); q.receiveShadow = true; return [q]; },
   };
-  const was = View.prototype.warm;
-  View.prototype.warm = function () {
-    was.call(this); const st = this.stage, W = st.works, fx = this.fx; if (W.open || st.lost) return;
+  const was = View.prototype.warming;
+  View.prototype.warming = function* () {
+    yield* was.call(this); const st = this.stage, W = st.works, fx = this.fx; if (W.open || st.lost) return;
     const ask = (o, scene) => o.traverse(q => { if ((q.isMesh || q.isLine || q.isPoints) && q.material && !Array.isArray(q.material)) W.want(q, scene || (q.material.userData.fine ? st.fine : st.scene)); });
-    for (const a of this.actors) {
-      if (!a) continue; const id = a.id, I = a.I; if (id === 'kiran' && !I.hush && I.drawn && this.b) I.hush = new Hush(I); /* he will need him soon enough */ if (W.warmed.has('all of ' + id) && !(id === 'kiran' && this.b)) continue; W.warmed.add('all of ' + id);
+    for (const a of [...this.actors]) {
+      if (!a) continue; yield; const id = a.id, I = a.I; if (id === 'kiran' && !I.hush && I.drawn && this.b) I.hush = new Hush(I); /* he will need him soon enough */ if (W.warmed.has('all of ' + id) && !(id === 'kiran' && this.b)) continue; W.warmed.add('all of ' + id);
       ask(a.root); /* everything he has on him, also what nobody sees yet */ if (!I.drawn && a.asset.geo.gear) { const s = a.asset; ask(one(s.solid || (s.solid = Pics.need(Rig3D.gearMaterial(bare(), s.maps), [s.maps && s.maps.c, s.maps && s.maps.n])))); }
       if (!STOCK[id]) continue; const S = [st.scene, st.fine, st.mist, st.bent], had = S.map(s => new Set(s.children)), jobs = fx.jobs.length;
       try { for (const o of STOCK[id](fx)) { if (!o.parent) ask(o); } S.forEach((s, i) => [...s.children].forEach(o => { if (had[i].has(o)) return; ask(o, s); fx.gone(o); })); } catch (e) { /* it is built when it is needed, then */ } fx.jobs.splice(jobs).forEach(j => { if (j.end) j.end(); });

@@ -46,11 +46,11 @@ const AIR_FRAG = `uniform vec3 uCol; uniform float uAlpha; varying vec2 vU; vary
 
 class Stage {
   constructor(canvas, light = false) {
-    const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: light ? 'default' : 'high-performance' }); // edges are smoothed in the picture itself, before it reaches the screen
+    const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: light ? 'default' : 'high-performance' }); r.setTransparentSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || b.z - a.z || (a.object.nth || a.id) - (b.object.nth || b.id)); /* brushes are laid in the order they are taken up (inkfx.js) */ // edges are smoothed in the picture itself, before it reaches the screen
     /* the card's programs live as long as a material uses them. The last material of each kind is therefore kept, so that no effect has to be built twice: that is what makes a fight stutter */
     { const M = THREE.Material.prototype, free = M.dispose; if (r.properties) M.dispose = function () { const p = r.properties.get(this).programs; if (p) for (const q of p.values()) if (q.usedTimes < 2) return; free.call(this); }; }
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.info.autoReset = false;
-    const small = Math.min(screen.width, screen.height) < 700; this.time = 0; this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; this.quality = { dpr: Math.min(2, Math.max(devicePixelRatio || 1, 1.25)), post: true, shadow: small ? 1536 : 2048 };
+    const small = Math.min(screen.width, screen.height) < 700; this.time = 0; this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches; this.quality = { dpr: Math.min(2, Math.max(devicePixelRatio || 1, 1.25)), post: true, shadow: small ? 1536 : 2048 }; this.spared = []; /* what has been left out step by step, and how it was before */
     this.quality.post = Post.works(r); if (!this.quality.post) this.calm = true; /* without the last step nothing holds flashes back: play it calmly */ this.works = new Works(this); Pics.r = r; this.small = small; /* the browser can take the 3D picture away, and give it back */ canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); Diag.lost++; Diag.say('PICTURE LOST'); this.lost = true; if (this.onLost) this.onLost(); }); canvas.addEventListener('webglcontextrestored', () => { Diag.say('PICTURE BACK'); Pics.again().then(() => { if (r.getContext().isContextLost()) return; this.lost = false; this.revive(); if (this.onBack) this.onBack(); }); });
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(36, 1, 0.1, 500); this.scene.fog = new THREE.Fog('#c9d3e4', 17, 95); this.look = {}; this.night = new Night(this);
     // effects live on sheets of their own, laid over the finished picture: mist (soft things, drawn at half size), fine (sparks, bolts, water), bent (what makes the air ripple)
@@ -59,9 +59,11 @@ class Stage {
   }
   /* everything the arena needs, once */
   async build(base, sky = 'dawn') {
-    this.base = base; this.skyTex = {}; this.skyWait = {}; const im = f => Load.image(base, f), tex = (i, srgb) => { const t = new THREE.Texture(i); t.colorSpace = srgb ? 'srgb' : ''; t.anisotropy = 8; t.needsUpdate = true; return t; }, [g, gn, mesh] = await Promise.all([im('ground.webp'), im('ground_n.webp'), Load.json(base, 'stage.json').then(j => Rig3D.unpack(j)), this.loadSky(sky)]);
-    this.pmrem = new THREE.PMREMGenerator(this.r); this.envs = {}; this.makeSky(sky); this.makeLight(); this.makeGround(tex(g, 1), tex(gn)); this.makeStone(mesh); this.makeAir(); this.realm = new Realm(this); this.post = new Post(this.r); this.skyName = null; this.setSky(sky, true);
+    this.base = base; this.skyTex = {}; this.skyWait = {}; const im = f => Load.image(base, f), tex = (i, srgb) => { const t = new THREE.Texture(i); t.colorSpace = srgb ? 'srgb' : ''; t.anisotropy = 8; t.needsUpdate = true; return t; }, [g, gn, mesh] = await Promise.all([im('ground.webp'), im('ground_n.webp'), Load.file(base, 'stage.json').then(f => Unpack.open(f)), this.loadSky(sky)]);
+    this.pmrem = new THREE.PMREMGenerator(this.r); this.envs = {}; this.makeSky(sky); this.makeLight(); this.makeGround(tex(g, 1), tex(gn)); this.makeStone(mesh); this.makeAir(); this.realm = new Realm(this); this.post = new Post(this.r); this.skyName = null; this.setSky(sky, true); this.own = this.scene.children.filter(o => !o.isLight);
   }
+  /* a picture of nothing but what is being tried out, so that it costs next to nothing. The lights stay: without them the surfaces would need other programs */
+  bare(f) { const L = []; for (const o of this.own) if (o.visible) L.push(o); for (const I of Rig3D.live) if (I.root.visible) L.push(I.root); for (const o of L) o.visible = false; try { f(); } finally { for (const o of L) o.visible = true; } }
   loadSky(n) { return this.skyWait[n] || (this.skyWait[n] = Pics.make(this.base, 'sky_' + n + '.webp', { flip: true, mips: false }).then(t => { t.wrapS = THREE.RepeatWrapping; return Pics.send(t); }).then(t => (this.skyTex[n] = t)).catch(e => { delete this.skyWait[n]; throw e; })); }
   makeSky(sky) {
     this.skyU = { tA: { value: this.skyTex[sky] }, tB: { value: this.skyTex[sky] }, uK: { value: new THREE.Vector4(1, 1, 0, 0) }, uMix: { value: 1 }, uTime: { value: 0 }, uFlash: { value: 0 }, uBolt: { value: 0 }, uDrop: { value: 0.1 }, uDim: { value: 0 }, uEdge: { value: C('#fff') }, uRes: { value: new THREE.Vector2(1, 1) }, ...NIGHT };
@@ -70,15 +72,21 @@ class Stage {
   }
   /* after the picture was gone: whatever lived only on the graphics card is made again */
   revive() { this.works.fresh(); if (this.post) this.post.blink = true; if (!this.pmrem) return; this.pmrem = new THREE.PMREMGenerator(this.r); this.envs = {}; const n = this.skyName; this.skyName = null; this.lit = false; this.setSky(n, true); this.scene.traverseVisible(m => { if (m.isMesh && !m.userData.figure) this.works.ready(m, this.scene); }); /* the ground under their feet first */ }
+  /* the finest picture that makes sense here: a phone's own display (not quite, for the sake of its memory), a little more than that on a large screen */
+  top() { const d = devicePixelRatio || 1; return Math.min(this.small ? Math.min(Math.max(d, 1.6), 2.6) : Math.max(1.6, Math.min(d, 2)), Math.sqrt(3.6e6 / Math.max(1, innerWidth * innerHeight))); }
+  /* how fine the shadows are */
+  shade(n) { const S = this.sun.shadow; S.mapSize.set(n, n); if (S.map) S.map.setSize(n, n); /* the same map, only finer or coarser: the drawn figures read it too */ this.sunR = 0; }
   /* lighter effects, for a graphics card that has to work hard */
   light(on) {
-    const q = this.quality, S = this.sun && this.sun.shadow, m = on ? 1024 : this.small ? 1536 : 2048; q.light = on; q.dpr = on ? 1 : Math.min(2, Math.max(devicePixelRatio || 1, 1.25)); q.mist = on ? 0.5 : undefined; q.ao = !on; q.shadow = m; if (S) { S.mapSize.set(m, m); if (S.map) { S.map.dispose(); S.map = null; } this.sunR = 0; } if (this.post) this.post.soften(on ? 2 : 4); if (this.w) this.size(this.w, this.h);
+    const q = this.quality, S = this.sun && this.sun.shadow, m = on ? 1024 : this.small ? 1536 : 2048; q.light = on; q.dpr = on ? 1 : Math.min(2, Math.max(devicePixelRatio || 1, 1.25)); q.mist = on ? 0.5 : undefined; q.ao = !on; q.shadow = m; this.spared = []; if (S) this.shade(m); if (this.post) this.post.soften(on ? 2 : 4); if (this.w) this.size(this.w, this.h);
   }
   /* light on everything, taken from the sky picture itself */
   env(name) {
-    if (this.envs[name]) return this.envs[name]; const s = new THREE.Scene(), g = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { t: { value: this.skyTex[name] }, st: { value: C('#5a554d') } }, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec3 d; uniform sampler2D t; uniform vec3 st; ${DECODE} void main(){ vec3 n = normalize(d); vec3 c = hdr(textureLod(t, band(n), 0.).rgb); vec3 a = hdr(textureLod(t, vec2(.2, .5), 0.).rgb); c = min(c, vec3(6.)); c = mix(c, st * (a * .5 + .12), smoothstep(-.12, -.42, n.y)); gl_FragColor = vec4(c, 1.); }` }));
-    s.add(g); const rt = this.pmrem.fromScene(s, 0.01); g.geometry.dispose(); g.material.dispose(); return this.envs[name] = rt.texture;
+    if (this.envs[name]) return this.envs[name]; let s = this.room; if (!s) { /* one room for all skies: to build it anew for each would cost more than the light */ s = this.room = new THREE.Scene(); const g = s.wall = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { t: { value: null }, st: { value: C('#5a554d') } }, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec3 d; uniform sampler2D t; uniform vec3 st; ${DECODE} void main(){ vec3 n = normalize(d); vec3 c = hdr(textureLod(t, band(n), 0.).rgb); vec3 a = hdr(textureLod(t, vec2(.2, .5), 0.).rgb); c = min(c, vec3(6.)); c = mix(c, st * (a * .5 + .12), smoothstep(-.12, -.42, n.y)); gl_FragColor = vec4(c, 1.); }` })); s.add(g); }
+    s.wall.material.uniforms.t.value = this.skyTex[name]; const rt = this.pmrem.fromScene(s, 0.01); s.wall.material.uniforms.t.value = null; return this.envs[name] = rt.texture;
   }
+  /* the skies somebody may open soon: each is fetched and its light worked out, one after the other, in quiet moments */
+  async ahead(names, ok = () => true) { for (const n of new Set(names)) { if (!SKIES[n] || this.envs[n]) continue; try { await this.loadSky(n); await new Promise(r => setTimeout(r, 120)); if (!ok() || this.lost) return; Diag.time('light of the sky ' + n, () => this.env(n), 0); await new Promise(r => setTimeout(r, 120)); } catch (e) { /* then when it is opened */ } } }
   setSky(name, now = false) {
     name = name || 'dawn'; this.want = name; if (!this.skyTex[name]) { this.loadSky(name).then(() => { if (this.want === name) this.setSky(name, now); }).catch(() => {}); return; } if (name === this.skyName && !now) return; const u = this.skyU, s = SKIES[name], was = SKIES[this.skyName || name];
     u.tA.value = u.tB.value; u.uK.value.x = was.sky; u.tB.value = this.skyTex[name]; u.uK.value.y = s.sky; u.uEdge.value.set(WORLDS[name] ? WORLDS[name].color : '#ffe9c8'); this.from = was; this.skyName = name; u.uMix.value = now || !this.lit ? 1 : 0; this.lit = true; this.scene.environment = Diag.time('light of the sky ' + name, () => this.env(name), 0); this.tint(now ? 1 : 0);
@@ -114,13 +122,9 @@ class Stage {
   blob(s = 1.25) { const m = new THREE.Mesh(this.blobG || (this.blobG = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), new THREE.MeshBasicMaterial({ map: this.blobTex, transparent: true, depthWrite: false, opacity: 0.55, fog: false, toneMapped: false })); m.scale.setScalar(s); m.renderOrder = 0; return m; }
   /* a glowing crack in the stone that cools down */
   scar(at, r, color, life = 3) { const i = this.scarN = ((this.scarN || 0) + 1) % 8; this.groundU.uScarC.value[i].set(color); this.groundU.uScar.value[i].set(at.x, at.z, r, 1); this.scars[i] = { t: 0, life }; }
-  static mesh(d) { // forge mesh without bones
-    const n = d.n, q = Rig3D.arr(d.pos, Uint16Array), p = new Float32Array(n * 3), g = new THREE.BufferGeometry(); for (let i = 0; i < n * 3; i++) p[i] = q[i] / 65535 * d.ps[i % 3] + d.po[i % 3];
-    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Rig3D.column(d, 'nor'), 4, true)); g.setAttribute('col', new THREE.BufferAttribute(Rig3D.arr(d.col, Uint8Array), 4, true)); g.setAttribute('mat', new THREE.BufferAttribute(Rig3D.column(d, 'mat'), 4, true)); g.setIndex(new THREE.BufferAttribute(n > 65535 ? Rig3D.arr(d.idx, Uint32Array) : Rig3D.arr(d.idx, Uint16Array), 1)); return g;
-  }
   makeStone(j) {
-    const U = { uFlash: { value: C('#000') }, uGlow: { value: 1 } }, mat = this.stoneMat = Night.dim(Rig3D.gearMaterial(U)), add = (name, parent = this.scene) => { const m = new THREE.Mesh(Stage.mesh(j[name]), mat); parent.add(m); return m; }; this.stoneU = U;
-    const d = add('dial'); d.receiveShadow = true; this.gems = []; const gp = Stage.mesh(j.pillar), gg = Stage.mesh(j.gem);
+    const U = { uFlash: { value: C('#000') }, uGlow: { value: 1 } }, mat = this.stoneMat = Night.dim(Rig3D.gearMaterial(U)), shape = n => { const g = Rig3D.geo(j[n]); g.computeBoundingSphere(); return g; }, add = (name, parent = this.scene) => { const m = new THREE.Mesh(shape(name), mat); parent.add(m); return m; }; this.stoneU = U;
+    const d = add('dial'); d.receiveShadow = true; this.gems = []; const gp = shape('pillar'), gg = shape('gem');
     WORLD_IDS.forEach((w, i) => { const t = -PILLARS[i], G = new THREE.Group(), P = new THREE.Mesh(gp, mat); P.castShadow = P.receiveShadow = true; G.position.set(Math.sin(t) * 5.62, 0, Math.cos(t) * 5.62); G.rotation.y = t; G.add(P); const gm = new THREE.Mesh(gg, Night.dim(new THREE.MeshStandardMaterial({ color: C(WORLDS[w].color).multiplyScalar(0.6), roughness: 0.12, metalness: 0, emissive: C(WORLDS[w].color), emissiveIntensity: 0.5, flatShading: true }))); gm.position.y = 2.02; gm.castShadow = true; G.add(gm); this.gems.push(gm); this.scene.add(G); (this.pillars || (this.pillars = [])).push(G); });
     this.isles = [['isle_kiln', -10.5, -6.2, -31, 1.05, 0.4], ['isle_tide', 11.5, -6.6, -34, 1.05, -0.3], ['isle_grove', -8.5, -12.5, -66, 1.35, 0.2], ['isle_storm', 9.5, -13.5, -70, 1.35, -0.2], ['isle_dusk', -25, -9.0, -46, 1.25, 0.5], ['isle_stone', 26, -10.0, -50, 1.3, -0.5], ['isle_gale', 24, -15, -92, 1.7, -0.3], ['isle_prism', -23, -15, -88, 1.7, 0.35]].filter(q => j[q[0]]).map(([n, x, y, z, s, a]) => { const m = add(n); m.position.set(x, y, z); m.rotation.y = a; m.scale.setScalar(s); m.userData.y = y; return m; });
   }
@@ -152,7 +156,7 @@ class Stage {
 
   /* ---- camera ---- */
   size(w, h) { // a big window on a very sharp screen would ask for more memory than small graphics cards have: the picture has a largest size
-    this.w = w; this.h = h; const most = m => Math.sqrt(m / Math.max(1, w * h)), D = Math.min(devicePixelRatio || 1, 2, most(4.2e6)), d = this.dens = Math.min(this.quality.dpr, most(this.quality.light ? 1.6e6 : 3.6e6)), own = this.quality.post; this.r.setPixelRatio(own ? D : Math.min(d, D)); this.r.setSize(w, h, false); if (this.skyU) this.skyU.uRes.value.set(w * d, h * d); if (this.post) this.post.size(Math.round(w * d), Math.round(h * d), Math.round(w * D), Math.round(h * D), this.quality.mist || clamp(0.85 / d, 0.5, 1)); }
+    this.w = w; this.h = h; const most = m => Math.sqrt(m / Math.max(1, w * h)), D = Math.min(devicePixelRatio || 1, this.small ? 3 : 2, most(4.2e6)), room = most(this.quality.light ? 1.6e6 : 3.6e6), d = this.dens = Math.min(this.quality.dpr, room), own = this.quality.post; this.finest = Math.min(2, Math.max(devicePixelRatio || 1, 1.25), room); this.r.setPixelRatio(own ? D : Math.min(d, D)); this.r.setSize(w, h, false); if (this.skyU) this.skyU.uRes.value.set(w * d, h * d); if (this.post) this.post.size(Math.round(w * d), Math.round(h * d), Math.round(w * D), Math.round(h * D), this.quality.mist || clamp(0.85 / d, 0.5, 1)); }
   /* The part of the screen above the control panel is the picture; aim there. */
   frame(widthNeeded, dist) { // vertical field of view that fits widthNeeded at dist
     const free = Math.max(160, this.h - this.panel - this.inset), asp = (this.w - this.side) / free, half = Math.max(Math.atan(widthNeeded / 2 / dist / asp), THREE.MathUtils.degToRad(13)); return THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(half) * (this.h / free)));
@@ -192,8 +196,7 @@ class Stage {
   }
   screen(p, out = {}) { const v = TMP.copy(p).project(this.cam); out.x = (v.x * 0.5 + 0.5) * this.w; out.y = (-v.y * 0.5 + 0.5) * this.h; out.on = v.z < 1; return out; }
   draw() {
-    this.r.info.reset(); this.r.toneMappingExposure = this.look.ex || 1; if (this.quality.post && this.post) this.post.draw(this.scene, this.cam, this); else { const r = this.r; r.setRenderTarget(null); r.render(this.scene, this.cam); r.autoClear = false; r.render(this.mist, this.cam); r.render(this.fine, this.cam); r.autoClear = true; }
-    this.works.turn();
+    this.works.turn(); this.r.info.reset(); this.r.toneMappingExposure = this.look.ex || 1; if (this.quality.post && this.post) this.post.draw(this.scene, this.cam, this); else { const r = this.r; r.setRenderTarget(null); r.render(this.scene, this.cam); r.autoClear = false; r.render(this.mist, this.cam); r.render(this.fine, this.cam); r.autoClear = true; }
   }
 }
 const TMP = V(0, 0, 0), WHITE = C('#ffffff'), WARM = C('#ffeeda');

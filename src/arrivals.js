@@ -334,7 +334,6 @@ Object.assign(HANDFUL, {
   bryony: (fx, a, k) => { const m = fx.flask({ quick: '#a8e84a', strong: '#8fe03a', skill: '#6fe07a', sky: '#c45cf0' }[k] || '#8fe03a', 0.9); let g = 0; return { tick: dt => { g = settle(g, 1, dt, 8); m.position.copy(a.hand(1)).add(V(0, 0.10, 0)); m.scale.setScalar(0.9 * g); m.rotation.z = 0.1 * Math.sin(fx.time.value * 3); if (Math.random() < 0.06) fx.bubbles(m.position.clone().add(V(0, 0.2, 0)), 1, '#d6ff86', { spread: 0.03, s: 0.03 }); }, end: () => fx.gone(m) }; },
   ione: (fx, a, k) => { if (k === 'skill') return { tick: () => {}, end: () => {} }; const m = fx.sandbag(0.8); let g = 0; return { tick: dt => { g = settle(g, 1, dt, 8); m.position.copy(a.hand(0)).add(V(0, 0.02, 0)); m.scale.setScalar(0.8 * g); }, end: () => fx.gone(m) }; },
 });
-LOBS.add('ione.quick').add('saffi.quick');
 const tickOnly = (ring, every, f) => (fx, a, q) => { let e = 0; return { ring, ms: [], tick: dt => { if ((e -= dt) < 0 && a.root.visible) { e = every; f(fx, a, q); } }, end: () => {} }; };
 Object.assign(FIELD, {
   /* a cage of light with a lock on it */

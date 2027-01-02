@@ -65,20 +65,26 @@ const Inked = (() => {
       vec3 c = mix(vec3(.26, .03, .05), vec3(.78, .14, .05), aa(.46, m)); c = mix(c, vec3(1., .48, .12), aa(.62, m)); c = mix(c, vec3(1.18, .92, .52), aa(.80, m)); c = mix(c, vec3(1.4, 1.2, .8), heat); over(c, al * cv); }`,
   };
   const WLINE = () => mat('attribute float aA; varying float a; varying vec2 u; void main() { a = aA; u = uv; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.); vec3 n = normalize(normalMatrix * normal); p.xy += normalize(n.xy + 1e-5) * .0030 * p.w * vec2(projectionMatrix[0][0] / projectionMatrix[1][1], 1.); p.z += .0006 * p.w; gl_Position = p; }', 'varying float a; varying vec2 u; void main() { if (a < .55 || min(u.x, 1. - u.x) < .05) discard; over(vec3(.01, .10, .17), 1.); }', {}, { side: T.BackSide, transparent: false, blending: T.NoBlending, depthWrite: true });
+  const UP = [0, 1, 0];
+  /* the middle of a path. What is clear is laid on from the far to the near, and this says how far a stream is; three.js would ask every corner of it */
+  const mid = (P, n) => { const a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9]; for (let i = 0; i <= n; i++) for (let j = 0; j < 3; j++) { const x = P[i][j]; if (x < a[j]) a[j] = x; if (x > b[j]) b[j] = x; } return new T.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); };
   class Ribbon {
     constructor(kind = 'water', n = 80, m = 8, o = {}) {
-      this.n = n; this.m = m; const g = this.g = new T.BufferGeometry(), c = (n + 1) * (m + 1); this.p = new Float32Array(c * 3); this.nr = new Float32Array(c * 3); this.a = new Float32Array(c).fill(1); const uv = new Float32Array(c * 2), I = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const k = i * (m + 1) + j; uv[k * 2] = i / n; uv[k * 2 + 1] = j / m; if (i < n && j < m) I.push(k, k + m + 1, k + 1, k + 1, k + m + 1, k + m + 2); }
+      this.n = n; this.m = m; this.P = new Array(n + 1); this.cs = Float64Array.from({ length: m + 1 }, (_, j) => Math.cos(j / m * 2 * PI)); this.sn = Float64Array.from({ length: m + 1 }, (_, j) => Math.sin(j / m * 2 * PI)); this.worn = 0; const g = this.g = new T.BufferGeometry(), c = (n + 1) * (m + 1); this.p = new Float32Array(c * 3); this.nr = new Float32Array(c * 3); this.a = new Float32Array(c).fill(1); const uv = new Float32Array(c * 2), I = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const k = i * (m + 1) + j; uv[k * 2] = i / n; uv[k * 2 + 1] = j / m; if (i < n && j < m) I.push(k, k + m + 1, k + 1, k + 1, k + m + 1, k + m + 2); }
       const dyn = (a, s) => { const q = new T.BufferAttribute(a, s); q.setUsage(T.DynamicDrawUsage); return q; }; g.setAttribute('position', dyn(this.p, 3)); g.setAttribute('normal', dyn(this.nr, 3)); g.setAttribute('uv', new T.BufferAttribute(uv, 2)); g.setAttribute('aA', dyn(this.a, 1)); g.setIndex(I);
       this.o = new T.Group(); this.o.visible = false; this.u = RU(o); this.mesh = mesh(g, o.mat || mat(RV, RF[kind], this.u, kind === 'water' ? { depthWrite: true } : {}), kind === 'water' ? 3 : 4); this.mesh.visible = true; this.o.add(this.mesh); if (kind === 'water' && !o.mat) { this.ln = mesh(g, WLINE(), 3); this.o.add(this.ln); }
     }
     /* path(s) -> [x, y, z]; width(s); flat: how thin; ref: which way is up for it */
-    set(path, width, { flat = 0.4, ref = [0, 1, 0], twist = 0, alpha = null } = {}) {
-      const { n, m, p, nr, a } = this, P = []; for (let i = 0; i <= n; i++) P.push(path(i / n)); let k = 0; const t = V3(), R = V3(), B = V3(), r0 = typeof ref === 'function' ? ref : null;
+    /* (this runs ten times for every picture while a move plays: plain numbers only, and the round of the section is known beforehand) */
+    set(path, width, { flat = 0.4, ref = UP, twist = 0, alpha = null } = {}) {
+      const { n, m, p, nr, a, P, cs, sn } = this, r0 = typeof ref === 'function' ? ref : null; for (let i = 0; i <= n; i++) P[i] = path(i / n); let k = 0, e = 0;
       for (let i = 0; i <= n; i++) {
-        const q = P[i], b = P[Math.min(n, i + 1)], c = P[Math.max(0, i - 1)], h = r0 ? r0(i / n) : ref; t.set(b[0] - c[0], b[1] - c[1], b[2] - c[2]).normalize(); R.set(h[0], h[1], h[2]); B.crossVectors(t, R).normalize(); R.crossVectors(B, t).normalize(); const tw = twist * i / n, ct = Math.cos(tw), st = Math.sin(tw), w = width(i / n), al = alpha ? alpha(i / n) : 1;
-        for (let j = 0; j <= m; j++) { const th = j / m * 2 * PI, x = Math.cos(th), y = Math.sin(th), bx = x * ct - y * flat * st, ry = x * st + y * flat * ct, nx = x * flat * ct - y * st, ny = x * flat * st + y * ct; p[k * 3] = q[0] + w * (B.x * bx + R.x * ry); p[k * 3 + 1] = q[1] + w * (B.y * bx + R.y * ry); p[k * 3 + 2] = q[2] + w * (B.z * bx + R.z * ry); nr[k * 3] = B.x * nx + R.x * ny; nr[k * 3 + 1] = B.y * nx + R.y * ny; nr[k * 3 + 2] = B.z * nx + R.z * ny; a[k] = al; k++; }
+        const q = P[i], b = P[i < n ? i + 1 : n], c = P[i > 0 ? i - 1 : 0], h = r0 ? r0(i / n) : ref, hx = h[0], hy = h[1], hz = h[2]; let tx = b[0] - c[0], ty = b[1] - c[1], tz = b[2] - c[2], l = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1; tx /= l; ty /= l; tz /= l;
+        let Bx = ty * hz - tz * hy, By = tz * hx - tx * hz, Bz = tx * hy - ty * hx; l = Math.sqrt(Bx * Bx + By * By + Bz * Bz) || 1; Bx /= l; By /= l; Bz /= l; let Rx = By * tz - Bz * ty, Ry = Bz * tx - Bx * tz, Rz = Bx * ty - By * tx; l = Math.sqrt(Rx * Rx + Ry * Ry + Rz * Rz) || 1; Rx /= l; Ry /= l; Rz /= l;
+        const w = width(i / n), qx = q[0], qy = q[1], qz = q[2]; let ct = 1, st = 0; if (twist) { const tw = twist * i / n; ct = Math.cos(tw); st = Math.sin(tw); } if (alpha) { const al = alpha(i / n); for (let j = 0; j <= m; j++) a[e++] = al; }
+        for (let j = 0; j <= m; j++) { const x = cs[j], y = sn[j], bx = (x * ct - y * flat * st) * w, ry = (x * st + y * flat * ct) * w, nx = x * flat * ct - y * st, ny = x * flat * st + y * ct; p[k] = qx + Bx * bx + Rx * ry; nr[k++] = Bx * nx + Rx * ny; p[k] = qy + By * bx + Ry * ry; nr[k++] = By * nx + Ry * ny; p[k] = qz + Bz * bx + Rz * ry; nr[k++] = Bz * nx + Rz * ny; }
       }
-      const A = this.g.attributes; A.position.needsUpdate = A.normal.needsUpdate = A.aA.needsUpdate = true; this.o.visible = true; return this;
+      if (!this.g.boundingSphere) this.g.boundingSphere = new T.Sphere(mid(P, n), 1e3); const A = this.g.attributes; A.position.needsUpdate = A.normal.needsUpdate = true; if (alpha) { this.worn = 1; A.aA.needsUpdate = true; } else if (this.worn) { this.worn = 0; a.fill(1); A.aA.needsUpdate = true; } this.o.visible = true; return this;
     }
     time(t, cut = 0, al = 1, hue = 0, heat = 0) { const u = this.u; u.t.value = t; u.cut.value = cut; u.al.value = al; u.hue.value = hue; u.heat.value = heat; if (this.ln) this.ln.visible = cut < 0.25 && al > 0.8; if (al <= 0.01 || cut >= 1) this.o.visible = false; return this; }
   }
@@ -288,14 +294,22 @@ const Inked = (() => {
   /* ---- a box of pieces ---- */
   const MAKE = { nodes: () => new Nodes(), links: () => new Links(), rib: () => new Ribbon('water'), band: () => new Ribbon('wind', 84, 8), com: () => new Ribbon('comet', 84, 8), fire: () => new Ribbon('fire', 70, 8), flow: i => new Flow(120, 4 + i * 7), puff: i => new Puffs(64, 9 + i * 5), beam: () => new Beam(), pane: () => new Pane(), halo: () => new Halo(), cryst: () => new Crystal(), chain: () => new Chain(), drops: i => new Drops([90, 140, 180][i % 3], { seed: 7 + i * 3 }), sparks: i => new Drops([90, 140][i % 2], { seed: 5 + i * 3, hot: 1 }), star: () => new Bill('star'), ring: () => new Bill('ring'), glow: () => new Bill('glow'), cut: () => new Slash('tide'), gold: () => new Slash('star'), ember: () => new Slash('iron'), mantle: () => new Mantle(), shell: () => new Shell(), splash: i => new Splash([16, 22, 14][i % 3], 3 + i * 4), blaze: i => new Splash([16, 22][i % 2], 5 + i * 4, 1), streaks: () => new Streaks(), crest: () => new Crest() };
   const NEED = { all: ['strm', 'cord', 'slash', 'crown', 'bits', 'plates', 'rocks', 'spk', 'bolt', 'seal', 'col', 'ball', 'orb', 'star', 'ring', 'glow', 'puff'], tamsin: ['rib', 'drops', 'star', 'ring', 'glow', 'cut', 'mantle', 'shell', 'splash', 'streaks', 'crest', 'sparks'], orin: ['nodes', 'links', 'band', 'com', 'flow', 'puff', 'beam', 'pane', 'halo', 'cryst', 'star', 'ring', 'glow', 'gold', 'sparks'], gaoler: ['chain', 'fire', 'blaze', 'puff', 'star', 'ring', 'glow', 'ember', 'sparks', 'nodes', 'flow'] };
-  const IQ = new T.Quaternion(), JQ = new T.Quaternion();
+  const IQ = new T.Quaternion(), JQ = new T.Quaternion(); let nth = 1e7;
+  /* One cupboard for everybody: a shelf for every kind, and where a brush depends on its number, one for every number. made: how many there are, in use or not */
+  const shelf = (fx, kind, i) => { const C = fx.shelves || (fx.shelves = new Map()), k = MAKE[kind].length ? kind + ':' + i : kind; let L = C.get(k); if (!L) { L = []; L.made = 0; L.name = k; C.set(k, L); } return L; };
+  /* Some kinds are only told what is special this time. What the last one wished for is forgotten when they go back: otherwise one would get the smoke of another */
+  const PART = { flow: 1, puff: 1, drops: 1, sparks: 1, splash: 1, blaze: 1, crown: 1 }, KEEP = new Set(Object.values(L)), asNew = u => Object.keys(u).filter(k => k !== 'c' && k !== 'was' && u[k] && !KEEP.has(u[k]) && 'value' in u[k]).map(k => { const x = u[k].value; return [u[k], x, x && x.clone ? x.clone() : null]; });
+  const make = (fx, kind, i) => { const L = shelf(fx, kind, i), e = MAKE[kind](i), S = fx.stage, M = {}; let n = 0; e.at = L; L.made++; if (PART[kind]) e.first = asNew(e.u); e.o.traverse(q => { if (q.isMesh) { M[n++] = q; S.works.want(q, S.scene); } }); if (n > 1) for (const k in M) M[k].userData.figure = M; /* outline and colour are shown together or not at all */ e.parts = Object.values(M); return e; };
+  /* back into the cupboard, as good as new: no wishes left over, and how far away it is will be asked again */
+  const fold = e => { e.o.visible = false; if (e.first) for (const [u, x, c] of e.first) { u.value = x; if (c) x.copy(c); } for (const q of e.parts) { const p = q.geometry.attributes.position; if (p && p.version) q.geometry.boundingSphere = null; if (q.isInstancedMesh) q.boundingSphere = null; } e.at.push(e); };
   class Kit {
-    constructor(fx) { this.fx = fx; this.o = new T.Group(); this.o.visible = false; this.box = {}; this.all = []; this.t = 0; }
-    get(kind, i) { const B = this.box[kind] || (this.box[kind] = []); if (!B[i]) { const e = B[i] = MAKE[kind](i); this.o.add(e.o); this.all.push(e); const S = this.fx.stage, M = {}; let n = 0; e.o.traverse(q => { if (q.isMesh) { M[n++] = q; S.works.want(q, S.scene); } }); if (n > 1) for (const k in M) M[k].userData.figure = M; /* outline and colour are shown together or not at all */ if (e.start) e.start(this.t); } return B[i]; }
+    constructor(fx) { this.fx = fx; this.o = new T.Group(); this.o.kit = this; this.o.visible = false; this.box = {}; this.all = []; this.t = 0; }
+    /* brushes come out of one cupboard for everybody and go back into it. What lies in the same place is laid one over the other in the order it was taken out */
+    get(kind, i) { const B = this.box[kind] || (this.box[kind] = []); if (!B[i]) { const e = B[i] = shelf(this.fx, kind, i).pop() || make(this.fx, kind, i); this.o.add(e.o); this.all.push(e); e.o.traverse(q => { q.nth = ++nth; }); if (e.start) e.start(this.t); } return B[i]; }
     place(p, yaw = 0, big = 1) { this.o.position.set(p.x, p.y || 0, p.z); this.o.rotation.set(0, yaw, 0); this.o.scale.setScalar(big); this.o.updateMatrixWorld(true); this.big = big; return this; }
     begin(t) { this.t = t; this.o.visible = true; for (const e of this.all) { e.o.visible = false; if (e.start) e.start(t); } }
     end() { for (const e of this.all) if (e.end) e.end(); }
-    done() { this.o.visible = false; if (this.o.parent) this.o.parent.remove(this.o); const F = this.fx.kits || (this.fx.kits = []); if (!F.includes(this)) F.push(this); const H = this.fx.held || []; const i = H.indexOf(this.o); if (i >= 0) H.splice(i, 1); this.used = 0; }
+    done() { this.o.visible = false; if (this.o.parent) this.o.parent.remove(this.o); const F = this.fx.kits || (this.fx.kits = []); if (!F.includes(this)) F.push(this); for (const e of this.all) { this.o.remove(e.o); fold(e); } this.all = []; this.box = {}; const H = this.fx.held || []; const i = H.indexOf(this.o); if (i >= 0) H.splice(i, 1); this.used = 0; }
     /* from the world into the box */
     in(p) { return this.o.worldToLocal(p.clone()); }
     turn(q) { this.o.getWorldQuaternion(IQ).invert(); return JQ.copy(IQ).multiply(q).clone(); }
@@ -308,9 +322,17 @@ const Inked = (() => {
   for (const k of ['pane', 'halo', 'cryst', 'mantle', 'shell', 'streaks', 'nodes', 'links', 'crest']) Object.defineProperty(Kit.prototype, k, { get() { return this.get(k, 0); } });
   for (const k of ['rib', 'band', 'com', 'fire', 'flow', 'puff', 'beam', 'chain', 'drops', 'sparks', 'star', 'ring', 'glow', 'cut', 'gold', 'ember', 'splash', 'blaze']) Kit.prototype[k] = function (i = 0) { return this.get(k, i); };
   /* a box from the cupboard, or a new one */
-  const kit = fx => { const F = fx.kits || (fx.kits = []), k = F.pop() || new Kit(fx); k.used = 1; fx.keep(k.o); k.o.visible = false; return k; };
+  let lent = 0; const kit = fx => { const F = fx.kits || (fx.kits = []), k = F.pop() || new Kit(fx); k.used = ++lent; /* every loan has a number of its own */ fx.keep(k.o); k.o.visible = false; return k; };
   /* have the programs built before the first move needs them */
   const warm = (fx, ids) => { const need = [...new Set(ids.flatMap(i => NEED[i] || []))]; if (!need.length) return; const k = kit(fx); need.forEach(n => k.get(n, 0)); k.done(); };
+  /* A move takes all its brushes in its first picture, up to two hundred of them. So they are made long before, one at a time: whoever asks decides when.
+     What everybody needs is in brushes.js. full: as many as it takes; otherwise one of each kind */
+  const OFTEN = 'strm*6 cord*3 star*3 ring*3 glow*3 seal*3 slash*2 ball*2 orb*2 col*2 bolt*2 spk*1 plates*1 bits:111 crown:111 puff:11 rocks:1', USES = {};
+  function* stock(fx, ids, full) {
+    const W = new Map(), ask = (kind, i, n) => { if (!MAKE[kind]) return; const k = kind + (MAKE[kind].length ? ':' + i : ''), w = W.get(k); if (!w) W.set(k, [kind, i, n]); else if (w[2] < n) w[2] = n; };
+    for (const id of ids) { for (const k of NEED[id] || []) ask(k, 0, 1); for (const w of ((id === 'all' ? OFTEN : USES[id]) || '').split(' ')) { const m = /^(\w+)(?::(\w+)|\*(\d+))$/.exec(w); if (!m) continue; if (m[2]) [...m[2]].forEach((c, i) => { const n = parseInt(c, 36); if (n && (full || !i)) ask(m[1], i, full ? n : 1); }); else ask(m[1], 0, full || id === 'all' ? +m[3] : 1); } }
+    for (const [kind, i, n] of W.values()) for (const L = shelf(fx, kind, i); L.made < n;) { const e = make(fx, kind, i); e.o.visible = false; L.push(e); yield; }
+  }
 
   /* ---- paths and timing ---- */
   const E = { lin: x => x, io: x => x * x * (3 - 2 * x), out: x => 1 - Math.pow(1 - x, 3), in: x => x * x * x, in2: x => x * x, out5: x => 1 - Math.pow(1 - x, 5), exp: x => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x)), back: x => 1 + 2.4 * Math.pow(x - 1, 3) + 1.4 * Math.pow(x - 1, 2) };
@@ -323,5 +345,5 @@ const Inked = (() => {
   /* the width of a stream: swells and tapers */ const swell = (w, h = 1, p = 0.55) => s => w * Math.pow(Math.max(0, Math.sin(PI * cl(s * 0.96 + 0.03))), p) * (1 - 0.35 * s * h) + 0.003;
   /* more pieces for the box (ink2.js) */
   const more = K => { Object.assign(MAKE, K); for (const k in K) if (!Kit.prototype[k]) Kit.prototype[k] = function (i = 0) { return this.get(k, i); }; };
-  return { kit, warm, more, NEED, V3, rand, arr, q, on, sm, cl, helix, outward, coil, bez, swell, parts: { mat, mesh, strip, f3, f4, i4, Ribbon, v2, BIG } };
+  return { kit, warm, stock, shelf, more, NEED, USES, V3, rand, arr, q, on, sm, cl, helix, outward, coil, bez, swell, parts: { mat, mesh, strip, f3, f4, i4, Ribbon, v2, BIG } };
 })();

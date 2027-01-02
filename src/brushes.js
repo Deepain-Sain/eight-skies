@@ -1,0 +1,52 @@
+/* ------------------------------------------------------------------
+   The brushes every fighter's moves need at once: a kind and how many,
+   or, where a brush depends on its number, one figure for every number
+   (0 to 9, a for 10 and so on). Written by tools/brushes.mjs, which
+   plays every move with an empty cupboard and notes what had to be
+   made. If this is out of date nothing breaks: whatever is missing is
+   made in the middle of a move, and that picture takes a little longer.
+------------------------------------------------------------------- */
+Object.assign(Inked.USES, {
+  aeshna: 'ball*60 flr*17 strm*16 brsh*15 ring*6 plates*5 spk*4 glaz*3 slash*3 star*3 glow*2 mist*2 seal*2 blok*1 cord*1 sigl*1 bits:3222222222111111111111111111111111111111111 puff:1',
+  ambrose: 'cord*13 strm*12 glow*10 flr*9 resn*9 blok*6 plates*5 seal*5 sigl*5 orb*3 rod*3 brsh*2 fist*2 mist*2 waxs*2 lvs*1 solid*1 spk*1 bits:44411111111111111 crown:1 puff:21 rocks:11',
+  brannoch: 'col*13 strm*11 flr*7 seal*7 blok*6 plates*5 form*3 orb*3 mist*2 slash*2 cord*1 glow*1 spk*1 bits:2111111111 crown:1 puff:1 rocks:21111',
+  bryony: 'ball*64 blok*15 orb*10 strm*9 flr*8 cord*7 plates*4 seal*4 rod*2 down*1 glow*1 mist*1 ring*1 slash*1 spk*1 bits:444444411111111111111111111111111111111111 crown:111 puff:411111',
+  cairn: 'solid*8 spk*8 blok*7 flr*7 plates*5 seal*4 strm*3 mist*2 slash*2 ball*1 cord*1 ring*1 bits:21111111 puff:2111111111 rocks:2111111111111111111',
+  caspar: 'strm*32 plates*18 flr*14 glaz*6 col*3 seal*3 slash*3 solid*2 ball*1 blok*1 cord*1 glow*1 mist*1 orb*1 ring*1 rosew*1 spk*1 bits:4411111111 puff:1',
+  dray: 'col*36 bolt*28 strm*16 blok*9 seal*8 flr*7 mist*6 glow*5 plates*5 cord*2 solid*2 ball*1 orb*1 slab*1 spk*1 bits:411111111111111 puff:444444111111111111111111',
+  gaoler: 'chain*15 seal*7 cord*6 plates*5 blok*3 col*3 fire*3 flr*3 glow*3 orb*3 ring*3 star*3 strm*3 chn3*1 mist*1 solid*1 spk*1 bits:31 blaze:111 puff:4111 rocks:3 sparks:1111',
+  hasp: 'cord*14 blok*7 plates*7 strm*7 solid*6 flr*5 seal*5 glow*3 chain*2 slab*2 mist*1 slash*1 spk*1 bits:2111 puff:11 rocks:1',
+  hedda: 'plates*11 seal*10 flr*3 glow*2 mist*2 slash*2 solid*2 blok*1 cord*1 orb*1 ring*1 spk*1 strm*1 bits:5111 crown:1111111 puff:21111 rocks:11111',
+  hesper: 'strm*21 plates*13 flr*7 seal*3 glow*2 ball*1 blok*1 col*1 cord*1 solid*1 spk*1 bits:41111111111111111111 puff:111',
+  ione: 'strm*18 bolt*9 cord*9 flr*9 ball*8 slash*6 plates*5 blok*3 mist*2 seal*2 col*1 glow*1 spk*1 bits:55221111 crown:1111 puff:522111',
+  isaura: 'plates*68 strm*48 seal*18 flr*7 ray*5 blok*4 glow*3 ring*3 cord*1 panes*1 slash*1 spk*1 bits:4444444441111111111111111111111111111 puff:21',
+  isbrand: 'strm*18 blok*9 cord*8 flr*6 plates*5 spk*5 seal*3 mist*2 slash*2 form*1 glow*1 bits:4411111111111 crown:11111 puff:4111111',
+  jasper: 'strm*21 glow*9 orb*6 plates*6 seal*6 mist*5 flr*3 blok*2 col*2 slash*2 spk*1 bits:4441111111111111 crown:1 puff:441111111111111 rocks:1',
+  juno: 'flr*30 strm*26 bolt*24 glow*22 blok*9 plates*7 seal*7 cord*6 solid*5 slab*4 col*3 orb*3 sail*3 ring*1 slash*1 spk*1 bits:41111111111 puff:111',
+  kiran: 'strm*24 brsh*13 sigl*8 plates*6 seal*5 flr*3 dome*2 glow*2 mist*2 slash*2 spk*1 bits:211 puff:1',
+  kit: 'bolt*38 strm*36 flr*6 slash*6 plates*5 glow*3 seal*3 cord*2 blok*1 mist*1 ring*1 spk*1 bits:6611111111111 puff:211',
+  liana: 'cord*32 flor*11 flr*10 plates*8 glow*4 rod*4 seal*4 blok*1 lvs*1 orb*1 solid*1 spk*1 strm*1 bits:44111111111111 crown:111 puff:111 rocks:1',
+  lode: 'seal*33 brsh*17 blok*12 cord*12 plates*10 flr*6 sigl*4 bobs*1 dome*1 glow*1 iron*1 mist*1 spk*1 strm*1 bits:321111 crown:11111111111111 puff:4111 rocks:111',
+  lumi: 'orb*60 cord*51 flr*48 glow*15 blok*9 strm*8 plates*5 col*3 ring*3 rod*3 form*2 seal*2 lvs*1 solid*1 spk*1 bits:444444441111111111111111 crown:1 puff:1',
+  maren: 'strm*76 orb*12 seal*12 cord*8 flr*7 spk*6 plates*5 ball*3 mist*2 blok*1 glow*1 bits:42111111111 crown:111 drops:111 puff:1',
+  marisol: 'plates*12 cord*9 flr*8 bubl*7 seal*7 ring*5 strm*5 glow*3 sigl*3 spk*3 slash*2 blok*1 bull*1 col*1 mist*1 bits:441111111111 crown:111 puff:21111',
+  nerys: 'beam*54 seal*33 strm*18 flr*8 plates*7 ray*4 col*3 glow*2 mist*2 ball*1 blok*1 cord*1 orb*1 ring*1 spk*1 bits:41111111 puff:111 splash:1',
+  noor: 'brsh*36 sigl*19 flr*5 plates*5 seal*3 glow*1 orb*1 spk*1 star*1 bits:22222222222211111111 crown:111 puff:1',
+  odile: 'strm*36 plates*33 seal*20 blok*8 flr*8 ball*3 col*3 ring*3 mist*2 solid*2 cord*1 glow*1 orb*1 slash*1 spk*1 waxs*1 bits:4111111111111111111111111111111111111 puff:411 rocks:111',
+  orin: 'flr*21 links*15 nodes*13 strm*9 band*6 com*5 plates*5 halo*4 pane*4 seal*4 ring*3 star*3 beam*2 glow*2 blok*1 cord*1 cryst*1 gold*1 spk*1 bits:211111111111 flow:11 puff:11 sparks:111',
+  osric: 'strm*7 chain*6 seal*6 blok*5 cord*5 crest*4 plates*4 bubl*3 flr*3 col*2 mist*2 slash*2 ball*1 form*1 glow*1 ring*1 spk*1 bits:532111111111 crown:1 drops:111 puff:111 rocks:1',
+  ottilie: 'sail*54 plates*31 brsh*16 flr*9 strm*7 waxs*5 glow*3 solid*3 seal*2 slash*2 blok*1 cord*1 flms*1 mist*1 press*1 spk*1 bits:441111111111 crown:11111111 puff:111',
+  pip: 'flr*30 bubl*18 plates*9 strm*8 orb*4 seal*4 mist*3 cord*2 form*2 blok*1 glow*1 spk*1 bits:3111 crown:1 puff:444441111111111',
+  rafferty: 'strm*49 blok*20 slash*18 flr*12 plates*8 sail*6 seal*6 mist*3 solid*3 cord*1 sheet*1 spk*1 bits:a111111111111 puff:1111 splash:1',
+  reed: 'cord*96 flr*6 strm*6 plates*5 blok*3 ring*3 mist*2 glow*1 lvs*1 rod*1 seal*1 slash*1 spk*1 bits:4411111 crown:1 puff:1',
+  rook: 'brsh*16 cord*16 plates*13 seal*9 slash*9 flr*6 sigl*3 strm*3 ring*2 blok*1 glow*1 mist*1 spk*1 bits:4411111111111111111111 puff:1',
+  saffi: 'flr*52 links*12 nodes*12 strm*10 plates*5 glow*3 ring*3 blok*2 cord*1 mist*1 orb*1 seal*1 spk*1 wilw*1 bits:aa111111111 crown:11 puff:411',
+  samay: 'flr*18 seal*12 ball*11 strm*9 plates*8 solid*7 nodes*3 pane*3 slash*2 blok*1 cord*1 glow*1 mist*1 orb*1 ring*1 slab*1 spk*1 bits:4441111111 puff:1 rocks:1',
+  sionna: 'cord*35 strm*11 orb*10 flr*9 plates*6 seal*4 mist*3 slash*2 blok*1 form*1 glow*1 spk*1 bits:2111111111 crown:111111 drops:111 puff:1 splash:221111',
+  tabor: 'seal*29 strm*24 dome*18 flr*18 blok*14 cord*5 plates*5 ring*3 glow*2 spk*1 bits:4211111 crown:1 puff:1 rocks:111',
+  tamsin: 'strm*17 cut*8 rib*7 plates*5 star*5 mist*4 crest*3 flr*2 glow*2 ring*2 seal*2 shell*2 ball*1 mantle*1 spk*1 streaks*1 bits:211 crown:1 drops:1111 splash:211',
+  tara: 'strm*68 flr*42 seal*13 bolt*11 cord*6 glow*5 plates*5 orb*3 blok*1 col*1 slash*1 spk*1 bits:4444444444111111111111111111111111111 puff:1',
+  tatter: 'sail*33 plates*12 flr*6 strm*6 slash*5 cord*3 mist*2 ball*1 blok*1 glow*1 ring*1 seal*1 spk*1 bits:441111111111111 puff:411111',
+  tavi: 'strm*86 plates*12 col*9 cord*6 flr*6 seal*6 slash*5 rod*2 blok*1 glow*1 mist*1 ring*1 sail*1 sheet*1 spk*1 bits:4111 crown:111 puff:1',
+  yew: 'cord*16 slash*14 strm*9 plates*8 flr*5 blok*2 mist*2 seal*2 spk*2 glow*1 lvs*1 solid*1 bits:2111111111 crown:1 puff:11',
+});
