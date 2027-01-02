@@ -1,0 +1,5 @@
+{
+  "firebase": { "apiKey": "", "projectId": "" },
+  "google": { "web": "", "ios": "" },
+  "apple": false
+}
